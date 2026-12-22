@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation'
 import { AuditList, type AuditRow } from '@/components/audit-list'
 import { MemberActions } from '@/components/member-admin'
 import { Avatar, button, Pill, RolePill, SamplePill } from '@/components/ui'
-import { dateTime, lastSeen, showPhone } from '@/lib/format'
+import { dateTime, lastSeen, showPhone, showLogin } from '@/lib/format'
 import { getMe } from '@/lib/session'
 import { db } from '@/lib/supabase'
 import type { Member } from '@/lib/types'
@@ -44,7 +44,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           <div><dt className="text-muted">Reports to</dt><dd className="mt-0.5 font-medium">{manager ? <Link className="text-blue-text underline-offset-2 hover:underline" href={`/team/${manager.id}`}>{manager.full_name}</Link> : u.id === me.id && boss ? boss.full_name : u.role === 'admin' ? 'No one (Admin)' : 'Not shown'}</dd></div>
           <div><dt className="text-muted">Last active</dt><dd className="mt-0.5 font-medium">{lastSeen(u.last_seen_at)}</dd></div>
           <div><dt className="text-muted">Added</dt><dd className="mt-0.5 font-medium">{dateTime(u.created_at)}</dd></div>
-          <div className="min-w-0"><dt className="text-muted">{u.has_real_email ? 'Email' : 'Login ID'}</dt><dd className="mt-0.5 break-all font-medium">{u.email}</dd></div>
+          <div className="min-w-0"><dt className="text-muted">{u.has_real_email ? 'Email' : 'Username'}</dt><dd className="mt-0.5 break-all font-medium">{showLogin(u.email)}</dd></div>
         </dl>
         {u.id !== me.id && (
           <div className="mt-5 flex flex-wrap gap-2">

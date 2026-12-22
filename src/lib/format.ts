@@ -50,6 +50,11 @@ export function targetsText(u: { daily_call_target: number | null; daily_connect
   return parts.length ? parts.join(', ') : 'No targets set'
 }
 
+/** Login IDs are stored as name@login.naukrisala-crm.in. People only ever see and type the name part. */
+export const LOGIN_DOMAIN = '@login.naukrisala-crm.in'
+export const showLogin = (email: string) => (email.endsWith(LOGIN_DOMAIN) ? email.slice(0, -LOGIN_DOMAIN.length) : email)
+export const toLoginEmail = (v: string) => (v.includes('@') ? v : v + LOGIN_DOMAIN)
+
 export const showPhone = (p: string) => p.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2')
 
 /** Accepts 9876543210, 09876543210, 91…, +91… and returns +91XXXXXXXXXX, or null if it is not an Indian mobile. */

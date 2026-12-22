@@ -1,0 +1,232 @@
+'use client'
+
+import { CheckCircle2, MessageCircle, ScrollText } from 'lucide-react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useEffect, useRef, useState, useTransition } from 'react'
+import { addNote, createLead, createTask, findMobile, logCall, logWhatsapp, setStage } from '@/lib/lead-actions'
+import { chipTime, fillTemplate, istToIso, LOST_REASONS, OUTCOMES, SOURCES, STAGES, TASK_TYPES, waLink, type Lead, type Outcome, type Stage, type Template } from '@/lib/leads'
+import type { Result } from '@/lib/types'
+import { Sheet, useToast } from './client'
+import { button, Field, Input, inputClass } from './ui'
+
+type Person = { id: string; full_name: string; role: string }
+const Err = ({ r, f }: { r: Result; f?: string }) => (r && !r.ok && (f ? r.field === f : !r.field) ? <p role="alert" className="shake mt-1.5 text-sm font-medium text-bad">{r.message}</p> : null)
+const Select = (p: React.ComponentProps<'select'>) => <select {...p} className={inputClass} />
+
+/* ---------------- Add lead ---------------- */
+export function AddLead({ courses, people, canAssign, onClose }: { courses: string[]; people: Person[]; canAssign: boolean; onClose: () => void }) {
+  const router = useRouter(); const toast = useToast()
+  const [r, setR] = useState<(Result & { id?: string }) | null>(null)
+  const [dup, setDup] = useState<{ id?: string; name?: string; owner?: string } | null>(null)
+  const [busy, start] = useTransition()
+  const [more, setMore] = useState(false)
+  const check = async (v: string) => {
+    if (v.replace(/\D/g, '').length < 10) return setDup(null)
+    const d = await findMobile(v)
+    setDup(d?.exists ? d : null)
+  }
+  return (
+    <Sheet title="Add lead" onClose={onClose}>
+      <form className="space-y-4" onSubmit={(e) => {
+        e.preventDefault()
+        const p = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
+        start(async () => {
+          const res = await createLead(p); setR(res)
+          if (res?.ok) { toast(res); onClose(); router.push(`/leads/${res.id}`) }
+        })
+      }}>
+        <Field label="Mobile number"><Input name="mobile" type="tel" inputMode="tel" autoFocus placeholder="98765 43210" onChange={(e) => check(e.target.value)} error={r?.field === 'mobile' ? r.message : undefined} /></Field>
+        <Err r={r} f="mobile" />
+        {dup && (
+          <div role="alert" className="rounded-xl border border-warn bg-warn-bg p-3 text-sm">
+            <p className="font-semibold text-warn">This number is already a lead{dup.name ? `: ${dup.name.replace('[Sample] ', '')}` : dup.owner ? ` (with ${dup.owner})` : ''}.</p>
+            {dup.id && <Link href={`/leads/${dup.id}`} onClick={onClose} className={button('secondary', 'sm') + ' mt-2'}>Open existing lead</Link>}
+          </div>
+        )}
+        <Field label="Full name"><Input name="full_name" autoComplete="off" error={r?.field === 'full_name' ? r.message : undefined} /></Field>
+        <Err r={r} f="full_name" />
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Course"><Select name="course" defaultValue="AML & KYC">{courses.map((c) => <option key={c}>{c}</option>)}</Select></Field>
+          <Field label="Source"><Select name="source" defaultValue="Manual">{SOURCES.filter((s) => s !== 'CSV Import').map((s) => <option key={s}>{s}</option>)}</Select></Field>
+        </div>
+        {canAssign && (
+          <Field label="Assign to" hint="Leave on Auto and the next caller gets it.">
+            <Select name="owner_id" defaultValue=""><option value="">Auto (round-robin)</option>{people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</Select>
+          </Field>
+        )}
+        <button type="button" onClick={() => setMore(!more)} className={button('ghost', 'sm')}>{more ? 'Fewer details' : 'More details'}</button>
+        <div className={more ? 'space-y-4' : 'hidden'}>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Priority"><Select name="priority" defaultValue="warm"><option value="hot">Hot</option><option value="warm">Warm</option><option value="cold">Cold</option></Select></Field>
+            <Field label="City"><Input name="city" /></Field>
+          </div>
+          <Field label="Email"><Input name="email" type="email" /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Graduation year"><Input name="graduation_year" inputMode="numeric" /></Field>
+            <Field label="Experience (years)"><Input name="experience_years" inputMode="decimal" /></Field>
+          </div>
+          <Field label="Current role"><Input name="current_profile" /></Field>
+          <Field label="Note"><textarea name="notes" rows={2} className={inputClass + ' h-auto py-2'} /></Field>
+        </div>
+        <Err r={r} />
+        <button disabled={busy} className={button() + ' w-full'}>{busy ? 'Saving...' : 'Save lead'}</button>
+      </form>
+    </Sheet>
+  )
+}
+
+/* ---------------- WhatsApp ---------------- */
+export function WhatsAppSheet({ lead, templates, me, onClose }: { lead: Lead; templates: Template[]; me: string; onClose: () => void }) {
+  const [key, setKey] = useState(templates[0]?.key ?? '')
+  const t = templates.find((x) => x.key === key)
+  const [text, setText] = useState(t ? fillTemplate(t.body, lead, me) : '')
+  const toast = useToast()
+  return (
+    <Sheet title={`WhatsApp ${lead.full_name.replace('[Sample] ', '').split(' ')[0]}`} onClose={onClose}>
+      <div className="mb-3 flex flex-wrap gap-2">
+        {templates.map((x) => <button key={x.key} type="button" onClick={() => { setKey(x.key); setText(fillTemplate(x.body, lead, me)) }} className={`min-h-11 rounded-full border px-3 text-sm font-medium ${x.key === key ? 'border-blue bg-blue text-on-blue' : 'border-line'}`}>{x.name}</button>)}
+      </div>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} aria-label="Message" className={inputClass + ' h-auto py-2'} />
+      <a href={waLink(lead.whatsapp ?? lead.mobile, text)} target="_blank" rel="noreferrer" onClick={() => { void logWhatsapp(lead.id, key).then(toast); onClose() }}
+        className={button('primary') + ' mt-4 w-full !bg-[#25D366] !text-[#0b3d1f]'}><MessageCircle size={20} /> Open WhatsApp</a>
+    </Sheet>
+  )
+}
+
+/* ---------------- Caller script ---------------- */
+export function Script({ text, lead, me }: { text: string; lead?: Lead; me: string }) {
+  const body = lead ? fillTemplate(text, lead, me) : text
+  return (
+    <details className="card group">
+      <summary className="flex min-h-12 items-center gap-2 px-4 font-semibold"><ScrollText size={18} className="text-blue-text" /> Caller script & objections</summary>
+      <div className="whitespace-pre-wrap border-t border-line px-4 py-3 text-sm leading-relaxed">{body}</div>
+    </details>
+  )
+}
+
+/* ---------------- Disposition: log a call ---------------- */
+export function Disposition({ lead, startedAt, onSaved, onCancel, saveLabel = 'Save & Next Lead' }: { lead: Lead; startedAt: number | null; onSaved: (r: Result) => void; onCancel?: () => void; saveLabel?: string }) {
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [secs, setSecs] = useState(0)
+  const [note, setNote] = useState('')
+  const [next, setNext] = useState('')
+  const [demo, setDemo] = useState('')
+  const [reason, setReason] = useState('')
+  const [r, setR] = useState<Result>(null)
+  const [busy, start] = useTransition()
+  const draftKey = `crm-draft-${lead.id}`
+  useEffect(() => { try { setNote(localStorage.getItem(draftKey) ?? '') } catch {} }, [draftKey])
+  useEffect(() => { try { note ? localStorage.setItem(draftKey, note) : localStorage.removeItem(draftKey) } catch {} }, [note, draftKey])
+  useEffect(() => {
+    if (!startedAt) return
+    const t = setInterval(() => setSecs(Math.round((Date.now() - startedAt) / 1000)), 1000)
+    return () => clearInterval(t)
+  }, [startedAt])
+  const o = OUTCOMES.find((x) => x.key === outcome)
+  const nextStage: Stage | undefined = o?.stage ?? (outcome === 'connected' && ['new', 'assigned', 'attempting'].includes(lead.stage) ? 'connected' : outcome && ['new', 'assigned'].includes(lead.stage) ? 'attempting' : undefined)
+  const save = () => start(async () => {
+    if (!outcome) return setR({ ok: false, message: 'Choose what happened.', field: 'outcome' })
+    const res = await logCall({ lead: lead.id, outcome, duration: secs, note, next: istToIso(next), reason, demo: istToIso(demo) })
+    setR(res)
+    if (res?.ok) { try { localStorage.removeItem(draftKey) } catch {}; onSaved({ ok: true, message: next ? 'Saved. Follow-up task created.' : 'Saved.' }) }
+  })
+  const chips: [string, Parameters<typeof chipTime>[0]][] = [['+2 hrs', '2h'], ['Tomorrow 11 AM', 'tom11'], ['Tomorrow 4 PM', 'tom4'], ['+3 days', '3d']]
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="font-semibold">What happened?</p>
+        <label className="flex items-center gap-2 text-sm text-muted">Talk time
+          <input aria-label="Talk time in minutes" inputMode="numeric" value={Math.floor(secs / 60)} onChange={(e) => setSecs((Number(e.target.value) || 0) * 60 + (secs % 60))} className="h-11 w-14 rounded-lg border border-line bg-surface text-center text-base" />
+          min{startedAt && <span className="tabular-nums text-ok">{String(Math.floor(secs / 60)).padStart(2, '0')}:{String(secs % 60).padStart(2, '0')}</span>}
+        </label>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {OUTCOMES.map((x) => (
+          <button key={x.key} type="button" aria-pressed={outcome === x.key} onClick={() => { setOutcome(x.key); setR(null) }}
+            className={`min-h-12 rounded-[10px] border px-2 text-sm font-semibold ${outcome === x.key ? 'border-blue bg-blue text-on-blue' : 'border-line bg-surface hover:bg-tint'}`}>{x.label}</button>
+        ))}
+      </div>
+      <Err r={r} f="outcome" />
+      {outcome && (
+        <div className="rise space-y-4">
+          {(o?.needs === 'next' || outcome === 'connected' || outcome === 'interested') && (
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-medium">Call back {o?.needs === 'next' ? '' : '(optional)'}</legend>
+              <div className="mb-2 flex flex-wrap gap-2">{chips.map(([l, k]) => <button key={k} type="button" onClick={() => setNext(chipTime(k))} className={`min-h-11 rounded-full border px-3 text-sm font-medium ${next === chipTime(k) ? 'border-blue bg-tint text-blue-text' : 'border-line'}`}>{l}</button>)}</div>
+              <input type="datetime-local" aria-label="Pick date and time" value={next} onChange={(e) => setNext(e.target.value)} className={inputClass} />
+              <Err r={r} f="next" />
+            </fieldset>
+          )}
+          {o?.needs === 'demo' && <Field label="Demo date and time"><input type="datetime-local" value={demo} onChange={(e) => setDemo(e.target.value)} className={inputClass} /></Field>}
+          <Err r={r} f="demo" />
+          {o?.needs === 'reason' && <Field label="Reason"><select value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass}><option value="">Choose a reason</option>{LOST_REASONS.map((x) => <option key={x}>{x}</option>)}</select></Field>}
+          <Err r={r} f="reason" />
+          <Field label={outcome === 'connected' ? 'Note (required)' : 'Note (optional)'}>
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="What did they say?" className={inputClass + ' h-auto py-2'} />
+          </Field>
+          <Err r={r} f="note" />
+          {nextStage && nextStage !== lead.stage && <p className="rounded-lg bg-tint px-3 py-2 text-sm">Stage will change: <b>{STAGES.find((s) => s.key === lead.stage)?.label}</b> → <b>{STAGES.find((s) => s.key === nextStage)?.label}</b></p>}
+        </div>
+      )}
+      <Err r={r} />
+      <div className="sticky bottom-0 -mx-1 flex gap-2 bg-surface px-1 pb-1 pt-2">
+        {onCancel && <button type="button" onClick={onCancel} className={button('secondary')}>Cancel</button>}
+        <button type="button" disabled={busy} onClick={save} className={button() + ' h-14 flex-1 text-base'}>{busy ? 'Saving...' : <><CheckCircle2 size={20} /> {saveLabel}</>}</button>
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- Stage change, note, task ---------------- */
+export function StageSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
+  const [stage, setS] = useState<Stage>(lead.stage); const [reason, setReason] = useState(''); const [r, setR] = useState<Result>(null); const [busy, start] = useTransition(); const toast = useToast()
+  return (
+    <Sheet title="Change stage" onClose={onClose}>
+      <div className="grid grid-cols-2 gap-2">{STAGES.map((s) => <button key={s.key} type="button" onClick={() => setS(s.key)} aria-pressed={stage === s.key} className={`min-h-12 rounded-[10px] border px-2 text-sm font-semibold ${stage === s.key ? 'border-blue bg-blue text-on-blue' : 'border-line'}`}>{s.label}</button>)}</div>
+      {(stage === 'lost' || stage === 'not_interested') && <div className="mt-4"><Field label="Reason"><select value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass}><option value="">Choose a reason</option>{LOST_REASONS.map((x) => <option key={x}>{x}</option>)}</select></Field></div>}
+      <Err r={r} f="reason" /><Err r={r} />
+      <button disabled={busy || stage === lead.stage} onClick={() => start(async () => { const res = await setStage(lead.id, stage, reason); setR(res); if (res?.ok) { toast(res); onClose() } })} className={button() + ' mt-4 w-full'}>{busy ? 'Saving...' : 'Save stage'}</button>
+    </Sheet>
+  )
+}
+export function NoteBox({ leadId }: { leadId: string }) {
+  const [text, setText] = useState(''); const [busy, start] = useTransition(); const toast = useToast(); const ref = useRef<HTMLTextAreaElement>(null)
+  return (
+    <form className="card p-3" onSubmit={(e) => { e.preventDefault(); start(async () => { const r = await addNote(leadId, text); toast(r); if (r?.ok) setText('') }) }}>
+      <textarea ref={ref} value={text} onChange={(e) => setText(e.target.value)} rows={2} aria-label="New note" placeholder="Add a note" className={inputClass + ' h-auto py-2'} />
+      <button disabled={busy || !text.trim()} className={button('primary', 'sm') + ' mt-2'}>{busy ? 'Saving...' : 'Add note'}</button>
+    </form>
+  )
+}
+export function AddTask({ people, leadId, leadName, meId, onClose }: { people: Person[]; leadId?: string; leadName?: string; meId: string; onClose: () => void }) {
+  const [r, setR] = useState<Result>(null); const [busy, start] = useTransition(); const toast = useToast(); const router = useRouter()
+  const [due, setDue] = useState(() => { const d = chipTime('tom11'); return d.slice(0, 11) + '18:00' })
+  return (
+    <Sheet title={leadName ? `Task for ${leadName.replace('[Sample] ', '')}` : 'Add task'} onClose={onClose}>
+      <form className="space-y-4" onSubmit={(e) => {
+        e.preventDefault(); const f = new FormData(e.currentTarget)
+        const p = { title: String(f.get('title')), description: String(f.get('description') ?? ''), type: String(f.get('type')), assignee_id: String(f.get('assignee_id')), priority: String(f.get('priority')), due_at: istToIso(due), proof_required: f.get('proof') === 'on', lead_id: leadId ?? '' }
+        start(async () => { const res = await createTask(p); setR(res); if (res?.ok) { toast(res); onClose(); router.refresh() } })
+      }}>
+        <Field label="What needs to be done?"><Input name="title" autoFocus error={r?.field === 'title' ? r.message : undefined} /></Field><Err r={r} f="title" />
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Give to"><Select name="assignee_id" defaultValue={meId}>{people.map((p) => <option key={p.id} value={p.id}>{p.id === meId ? 'Me' : p.full_name}</option>)}</Select></Field>
+          <Field label="Type"><Select name="type" defaultValue={leadId ? 'Call Follow-up' : 'Other'}>{TASK_TYPES.map((t) => <option key={t}>{t}</option>)}</Select></Field>
+        </div>
+        <Err r={r} f="assignee_id" />
+        <fieldset><legend className="mb-1.5 text-sm font-medium">Due</legend>
+          <div className="mb-2 flex flex-wrap gap-2">{[['Today 6 PM', chipTime('2h').slice(0, 11) + '18:00'], ['Tomorrow 11 AM', chipTime('tom11')], ['+3 days', chipTime('3d')]].map(([l, v]) => <button key={l} type="button" onClick={() => setDue(v)} className={`min-h-11 rounded-full border px-3 text-sm font-medium ${due === v ? 'border-blue bg-tint text-blue-text' : 'border-line'}`}>{l}</button>)}</div>
+          <input type="datetime-local" aria-label="Due date and time" value={due} onChange={(e) => setDue(e.target.value)} className={inputClass} />
+        </fieldset>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Priority"><Select name="priority" defaultValue="normal"><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></Select></Field>
+          <label className="flex items-end gap-2 pb-3 text-sm font-medium"><input type="checkbox" name="proof" className="size-5" /> Proof needed</label>
+        </div>
+        <Field label="Details (optional)"><textarea name="description" rows={2} className={inputClass + ' h-auto py-2'} /></Field>
+        <Err r={r} />
+        <button disabled={busy} className={button() + ' w-full'}>{busy ? 'Saving...' : 'Add task'}</button>
+      </form>
+    </Sheet>
+  )
+}

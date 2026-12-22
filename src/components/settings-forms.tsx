@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { addSampleData, clearSampleData, saveProfile, saveWorkingHours } from '@/lib/actions'
+import { sampleLeads } from '@/lib/lead-actions'
 import type { Member, Result, WorkingHours } from '@/lib/types'
 import { useForm } from '@/lib/use-form'
 import { SecretSheet, Submit, useToast } from './client'
@@ -55,6 +56,13 @@ export function WorkingHoursForm({ value }: { value: WorkingHours }) {
       <Submit className="w-full sm:w-auto">Save working hours</Submit>
     </form>
   )
+}
+
+export function SampleLeads({ count }: { count: number }) {
+  const toast = useToast(); const [busy, start] = useTransition()
+  return count
+    ? <button disabled={busy} onClick={() => start(async () => toast(await sampleLeads(false)))} className={button('danger') + ' w-full sm:w-auto'}>{busy ? 'Removing...' : `Remove ${count} sample leads`}</button>
+    : <button disabled={busy} onClick={() => start(async () => toast(await sampleLeads(true)))} className={button() + ' w-full sm:w-auto'}>{busy ? 'Adding...' : 'Add 15 sample leads'}</button>
 }
 
 export function SampleData({ count }: { count: number }) {

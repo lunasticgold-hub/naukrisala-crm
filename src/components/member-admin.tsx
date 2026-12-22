@@ -4,6 +4,7 @@ import { KeyRound, Pencil, Plus, UserCheck, UserX } from 'lucide-react'
 import { useEffect, useState, useTransition } from 'react'
 import { addMember, editMember, resetMemberPassword, setMemberActive } from '@/lib/actions'
 import { ROLE_LABEL, type Member, type Result, type Role } from '@/lib/types'
+import { showLogin } from '@/lib/format'
 import { useForm } from '@/lib/use-form'
 import { PasswordInput, SecretSheet, Sheet, Submit, useToast } from './client'
 import { button, Field, Input, inputClass } from './ui'
@@ -31,7 +32,7 @@ function MemberForm({ member, bosses, onDone }: { member?: Member; bosses: Boss[
       {member && <input type="hidden" name="id" value={member.id} />}
       {r && !r.ok && !r.field && <p role="alert" className="rounded-lg bg-bad-bg p-3 text-sm font-medium text-bad">{r.message}</p>}
       <Field label="Full name" error={err('full_name')}><Input name="full_name" autoComplete="off" defaultValue={was('full_name', member?.full_name)} error={err('full_name')} /></Field>
-      <Field label="Email (optional)" hint="Needed for Forgot password by email. Leave blank and a private login ID is made for them." error={err('email')}><Input name="email" type="email" autoComplete="off" defaultValue={was('email', member && member.has_real_email ? member.email : '')} error={err('email')} /></Field>
+      <Field label="Username or email (optional)" hint="Type a username like tanisha, or their email. Leave blank and their first name is used. Only an email allows Forgot password by email." error={err('email')}><Input name="email" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" defaultValue={was('email', member ? showLogin(member.email) : '')} error={err('email')} /></Field>
       <Field label="Mobile (optional)" error={err('phone')}><Input name="phone" type="tel" inputMode="tel" autoComplete="off" placeholder="98765 43210" defaultValue={was('phone', member?.phone)} error={err('phone')} /></Field>
       {!member && (
         <Field label="Password (optional)" hint="Set their password yourself, or leave blank for an automatic one they change at first login." error={err('new_password')}>

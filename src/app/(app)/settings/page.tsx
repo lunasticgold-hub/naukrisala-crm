@@ -1,4 +1,4 @@
-import { ChevronRight, ClipboardList, Clock, FlaskConical, UserCog } from 'lucide-react'
+import { ChevronRight, ClipboardList, Clock, FlaskConical, PhoneCall, UserCog } from 'lucide-react'
 import Link from 'next/link'
 import { ThemeButton } from '@/components/shell'
 import { button, PageHead } from '@/components/ui'
@@ -8,9 +8,10 @@ import { getMe } from '@/lib/session'
 export const metadata = { title: 'Settings' }
 const ADMIN = [
   { href: '/settings/users', label: 'Team members', text: 'Add, edit or deactivate people. Set role, reporting and targets.', icon: UserCog },
+  { href: '/settings/calling', label: 'Calling setup', text: 'Auto-assign, WhatsApp messages, caller script.', icon: PhoneCall },
   { href: '/settings/working-hours', label: 'Working hours', text: 'Used for the first-call time limit on new leads.', icon: Clock },
   { href: '/settings/audit', label: 'Audit log', text: 'Who changed what, and when.', icon: ClipboardList },
-  { href: '/settings/sample-data', label: 'Sample data', text: 'Add or clear test users.', icon: FlaskConical },
+  { href: '/settings/sample-data', label: 'Sample data', text: 'Add or clear test users and leads.', icon: FlaskConical },
 ]
 
 export default async function Page() {

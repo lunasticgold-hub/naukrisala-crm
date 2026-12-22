@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Back } from '@/components/back'
 import { AddMember, MemberActions } from '@/components/member-admin'
 import { Avatar, PageHead, Pill, RolePill, SamplePill } from '@/components/ui'
-import { lastSeen, showPhone, targetsText } from '@/lib/format'
+import { lastSeen, showPhone, targetsText, showLogin } from '@/lib/format'
 import { requireAdmin } from '@/lib/session'
 import { db } from '@/lib/supabase'
 import type { Member } from '@/lib/types'
@@ -22,7 +22,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
   const who = (u: Member) => (
     <Link href={`/team/${u.id}`} className="flex min-h-11 min-w-0 items-center gap-3">
       <Avatar name={u.full_name} />
-      <span className="min-w-0"><span className="flex items-center gap-2 font-semibold"><span className="truncate">{u.full_name}</span>{u.is_sample && <SamplePill />}</span><span className="block truncate text-sm text-muted">{u.email}</span></span>
+      <span className="min-w-0"><span className="flex items-center gap-2 font-semibold"><span className="truncate">{u.full_name}</span>{u.is_sample && <SamplePill />}</span><span className="block truncate text-sm text-muted">{showLogin(u.email)}</span></span>
     </Link>
   )
   return (

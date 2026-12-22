@@ -67,7 +67,7 @@ export function SecretSheet({ secret, onClose }: { secret: NonNullable<NonNullab
   )
 }
 function loginMessage(name: string, email: string, password: string) {
-  return `Hi ${name.split(' ')[0]}, your NaukriSala CRM login:\n\nOpen: ${location.origin}\nLogin: ${email}\nPassword: ${password}\n\nPlease keep this private.`
+  return `Hi ${name.split(' ')[0]}, your NaukriSala CRM login:\n\nOpen: ${location.origin}\nUsername: ${email.replace('@login.naukrisala-crm.in', '')}\nPassword: ${password}\n\nPlease keep this private.`
 }
 
 function Login({ name, email, password }: { name: string; email: string; password: string }) {
@@ -76,7 +76,7 @@ function Login({ name, email, password }: { name: string; email: string; passwor
     <li className="flex items-center gap-3 rounded-xl border border-line p-3">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{name}</p>
-        <p className="break-all text-sm text-muted">{email.endsWith('@login.naukrisala-crm.in') ? 'Login ID: ' : ''}{email}</p>
+        <p className="break-all text-sm text-muted">{email.endsWith('@login.naukrisala-crm.in') ? 'Username: ' + email.slice(0, -24) : email}</p>
         <p data-testid="temp-password" className="mt-1 select-all font-mono text-base font-semibold">{password}</p>
       </div>
       <button type="button" className={button(copied ? 'secondary' : 'primary', 'sm')} onClick={async () => { await navigator.clipboard.writeText(loginMessage(name, email, password)); setCopied(true) }}>

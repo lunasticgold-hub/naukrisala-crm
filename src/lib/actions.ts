@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { SUPABASE_KEY, SUPABASE_URL } from './env'
-import { parsePhone } from './format'
+import { LOGIN_DOMAIN, parsePhone, showLogin, toLoginEmail } from './format'
 import { getMe, requireAdmin } from './session'
 import { db } from './supabase'
 import type { Result, Role } from './types'
@@ -15,11 +15,14 @@ const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const fail = (message: string, field?: string): Result => ({ ok: false, message, field })
 const done = (message: string): Result => ({ ok: true, message })
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-/** People added without an email log in with a private ID on this address. No mail is ever sent there. */
-const LOGIN_DOMAIN = '@login.naukrisala-crm.in'
-function loginId(name: string) {
-  const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '').slice(0, 24) || 'user'
-  return `${base}.${randomInt(1000, 10000)}${LOGIN_DOMAIN}`
+const USERNAME = /^[a-z0-9][a-z0-9._-]{1,30}$/
+/** A free username for someone without an email: first name, then name2, name3... */
+async function freeUsername(name: string, wanted?: string) {
+  const base = (wanted || name.split(/\s+/)[0]).toLowerCase().normalize('NFKD').replace(/[^a-z0-9._-]+/g, '').slice(0, 24) || 'user'
+  const { data } = await (await db()).from('users').select('email').like('email', `${base}%${LOGIN_DOMAIN}`)
+  const taken = new Set((data ?? []).map((u) => u.email))
+  if (wanted) return taken.has(base + LOGIN_DOMAIN) ? null : base + LOGIN_DOMAIN
+  for (let i = 1; ; i++) { const e = (i === 1 ? base : base + i) + LOGIN_DOMAIN; if (!taken.has(e)) return e }
 }
 
 /** Our own database rules carry plain-English messages (P0001, 42501). Anything else stays generic. */
@@ -60,16 +63,16 @@ async function setThemeCookie(theme: string) {
 /* ---------- login ---------- */
 
 export async function login(_: Result, f: FormData): Promise<Result> {
-  const email = text(f, 'email').toLowerCase()
+  const email = toLoginEmail(text(f, 'email').toLowerCase())
   const password = String(f.get('password') ?? '')
-  if (!EMAIL.test(email)) return fail('Enter your email or login ID.', 'email')
+  if (!EMAIL.test(email)) return fail('Enter your email or username.', 'email')
   if (!password) return fail('Enter your password.', 'password')
   const client = await db()
   const { data, error } = await client.auth.signInWithPassword({ email, password })
   if (error) {
     if (error.code === 'user_banned') return fail('Your login is switched off. Please speak to your Admin.')
     if (error.status === 429) return fail('Too many tries. Wait a minute, then try again.')
-    if (error.code === 'invalid_credentials') return fail('Wrong email or password. Try again or tap Forgot password.', 'password')
+    if (error.code === 'invalid_credentials') return fail('Wrong username or password. Try again, or ask your Admin.', 'password')
     console.error('login', error.code, error.message)
     return fail('Could not reach the server. Check your internet and try again.')
   }
@@ -152,7 +155,7 @@ function readMember(f: FormData) {
   const phone = text(f, 'phone') ? parsePhone(text(f, 'phone')) : null
   let error: Result = null
   if (text(f, 'full_name').length < 2) error = fail('Enter their full name.', 'full_name')
-  else if (email && !EMAIL.test(email)) error = fail('Enter their full email address, or leave it blank.', 'email')
+  else if (email && !EMAIL.test(email) && !USERNAME.test(email)) error = fail('Enter an email, or a simple username like tanisha (letters and numbers).', 'email')
   else if (text(f, 'phone') && !phone) error = fail('Enter a 10-digit Indian mobile number.', 'phone')
   else if (!['admin', 'manager', 'caller'].includes(role)) error = fail('Choose a role.', 'role')
   else if (role !== 'admin' && !text(f, 'manager_id')) error = fail('Choose who they report to.', 'manager_id')
@@ -170,14 +173,15 @@ export async function addMember(_: Result, f: FormData): Promise<Result> {
   if (bad) return bad
   const chosen = chosenPassword(f)
   if (chosen.error) return chosen.error
-  const email = given || loginId(fields.p_full_name)
+  const email = given.includes('@') ? given : await freeUsername(fields.p_full_name, given || undefined)
+  if (!email) return fail(`The username ${given} is taken. Try another.`, 'email')
   const password = chosen.password ?? tempPassword()
   const client = await db()
   const { data: id, error } = await client.rpc('admin_add_user', { p_email: email, p_password: password, ...fields })
   if (error) return dbError(error)
   if (chosen.password) await client.rpc('admin_set_must_change', { p_id: id, p_must: false })
   revalidatePath('/', 'layout')
-  return { ok: true, message: `${fields.p_full_name} added.`, secret: { title: `${fields.p_full_name} is added`, keep: Boolean(chosen.password), logins: [{ name: fields.p_full_name, email, password }] } }
+  return { ok: true, message: `${fields.p_full_name} added. Username: ${showLogin(email)}`, secret: { title: `${fields.p_full_name} is added`, keep: Boolean(chosen.password), logins: [{ name: fields.p_full_name, email, password }] } }
 }
 
 export async function editMember(_: Result, f: FormData): Promise<Result> {
@@ -188,11 +192,12 @@ export async function editMember(_: Result, f: FormData): Promise<Result> {
   const id = text(f, 'id')
   const { data: now } = await client.from('users').select('email').eq('id', id).maybeSingle()
   if (!now) return fail('Team member not found.')
-  const email = given || (now.email.endsWith(LOGIN_DOMAIN) ? now.email : loginId(fields.p_full_name))
+  const email = given.includes('@') ? given : given && toLoginEmail(given) === now.email ? now.email : await freeUsername(fields.p_full_name, given || undefined)
+  if (!email) return fail(`The username ${given} is taken. Try another.`, 'email')
   const { error } = await client.rpc('admin_update_user', { p_id: id, p_email: email, ...fields })
   if (error) return dbError(error)
   revalidatePath('/', 'layout')
-  return done(given ? 'Changes saved.' : `Changes saved. Their login ID is ${email}`)
+  return done(email === now.email ? 'Changes saved.' : `Changes saved. Login is now: ${showLogin(email)}`)
 }
 
 export async function setMemberActive(id: string, active: boolean): Promise<Result> {
