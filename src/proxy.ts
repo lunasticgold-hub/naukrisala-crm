@@ -43,4 +43,5 @@ export async function proxy(request: NextRequest) {
   return pathname === '/login' || pathname === '/setup' ? go('/') : response
 }
 
-export const config = { matcher: ['/((?!_next/static|_next/image|.*\\.(?:png|svg|ico|webmanifest)$).*)'] }
+// Website forms post to /api/leads without a login (the key is checked in the database). The offline page and service worker must load signed out.
+export const config = { matcher: ['/((?!_next/static|_next/image|api/leads|sw\\.js|offline\\.html|manifest\\.webmanifest|.*\\.(?:png|svg|ico|webmanifest)$).*)'] }
