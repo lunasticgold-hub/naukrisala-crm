@@ -63,7 +63,7 @@ export function SetupForm() {
   return (
     <form action={run} noValidate className="space-y-4">
       <General r={r} />
-      <Field label="Setup code" hint="The SETUP_CODE you saved in Vercel." error={err('code')}><PasswordInput name="code" autoComplete="off" error={err('code')} /></Field>
+      <Field label="Setup code" hint="The one-time code Claude gave you." error={err('code')}><PasswordInput name="code" autoComplete="off" error={err('code')} /></Field>
       <Field label="Your full name" error={err('full_name')}><Input name="full_name" autoComplete="name" defaultValue={was('full_name')} error={err('full_name')} /></Field>
       <Field label="Your login email" error={err('email')}><Input name="email" type="email" autoComplete="username" defaultValue={was('email')} error={err('email')} /></Field>
       <NewPassword err={err} />

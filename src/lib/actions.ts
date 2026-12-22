@@ -1,15 +1,15 @@
 'use server'
 
 import { createClient } from '@supabase/supabase-js'
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { SUPABASE_KEY, SUPABASE_URL } from './env'
 import { parsePhone } from './format'
 import { getMe, requireAdmin } from './session'
-import { db, serviceDb } from './supabase'
-import type { Member, Result, Role } from './types'
+import { db } from './supabase'
+import type { Result, Role } from './types'
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const fail = (message: string, field?: string): Result => ({ ok: false, message, field })
@@ -17,8 +17,8 @@ const done = (message: string): Result => ({ ok: true, message })
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Our own database rules carry plain-English messages (P0001, 42501). Anything else stays generic. */
-function dbError(e: { code?: string; message: string }): Result {
-  if (e.code === 'P0001' || e.code === '42501') return fail(e.message)
+function dbError(e: { code?: string; message: string; hint?: string }): Result {
+  if (e.code === 'P0001' || e.code === '42501') return fail(e.message, e.hint || undefined)
   console.error('db error', e.code, e.message)
   return fail('Could not save. Check your internet and try again.')
 }
@@ -84,43 +84,26 @@ export async function changePassword(_: Result, f: FormData): Promise<Result> {
   }
   const bad = checkPassword(f)
   if (bad) return bad
-  const { error } = await (await db()).auth.updateUser({ password: String(f.get('password')) })
-  if (error?.code === 'same_password') return fail('Choose a password you have not used here before.', 'password')
-  if (error) {
-    console.error('password', error.code, error.message)
-    return fail('Could not change the password. Try a longer one, or log in again.', 'password')
-  }
+  const { error } = await (await db()).rpc('change_my_password', { p_password: String(f.get('password')) })
+  if (error) return dbError(error)
   jar.delete('crm_recovery')
-  if (me.must_change_password) {
-    const { error: e } = await serviceDb().from('users').update({ must_change_password: false }).eq('id', me.id)
-    if (e) return dbError(e)
-    redirect('/')
-  }
+  if (me.must_change_password) redirect('/')
   return done('Password changed.')
 }
 
 export async function setupFirstAdmin(_: Result, f: FormData): Promise<Result> {
-  const expected = process.env.SETUP_CODE ?? ''
-  if (expected.length < 12) return fail('Add a SETUP_CODE of 12 or more characters in Vercel, redeploy, then try again.')
-  const hash = (s: string) => createHash('sha256').update(s).digest()
-  if (!timingSafeEqual(hash(text(f, 'code')), hash(expected))) return fail('That setup code is not right.', 'code')
   const name = text(f, 'full_name')
   const email = text(f, 'email').toLowerCase()
+  if (!text(f, 'code')) return fail('Enter the setup code.', 'code')
   if (name.length < 2) return fail('Enter your full name.', 'full_name')
   if (!EMAIL.test(email)) return fail('Enter your full email address.', 'email')
   const bad = checkPassword(f)
   if (bad) return bad
-
-  const admin = serviceDb()
+  const client = await db()
   const password = String(f.get('password'))
-  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true })
-  if (error) return fail(error.code === 'email_exists' ? 'This email already has a login.' : 'Could not create the login: ' + error.message, 'email')
-  const { error: e } = await admin.rpc('create_first_admin', { p_id: data.user.id, p_full_name: name })
-  if (e) {
-    await admin.auth.admin.deleteUser(data.user.id)
-    return dbError(e)
-  }
-  await (await db()).auth.signInWithPassword({ email, password })
+  const { error } = await client.rpc('claim_first_admin', { p_code: text(f, 'code'), p_full_name: name, p_email: email, p_password: password })
+  if (error) return dbError(error)
+  await client.auth.signInWithPassword({ email, password })
   redirect('/')
 }
 
@@ -170,38 +153,19 @@ export async function addMember(_: Result, f: FormData): Promise<Result> {
   await requireAdmin()
   const { error: bad, email, fields } = readMember(f)
   if (bad) return bad
-  const admin = serviceDb()
   const password = tempPassword()
-  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true })
-  if (error) return error.code === 'email_exists' ? fail('This email already has a login.', 'email') : fail('Could not create the login: ' + error.message, 'email')
-  const { error: e } = await (await db()).rpc('admin_add_user', { p_id: data.user.id, ...fields })
-  if (e) {
-    await admin.auth.admin.deleteUser(data.user.id)
-    return dbError(e)
-  }
+  const { error } = await (await db()).rpc('admin_add_user', { p_email: email, p_password: password, ...fields })
+  if (error) return dbError(error)
   revalidatePath('/', 'layout')
   return { ok: true, message: `${fields.p_full_name} added.`, secret: { title: `${fields.p_full_name} is added`, logins: [{ name: fields.p_full_name, email, password }] } }
 }
 
 export async function editMember(_: Result, f: FormData): Promise<Result> {
   await requireAdmin()
-  const id = text(f, 'id')
   const { error: bad, email, fields } = readMember(f)
   if (bad) return bad
-  const client = await db()
-  const { data: now } = await client.from('users').select('email').eq('id', id).maybeSingle()
-  if (!now) return fail('Team member not found.')
-  const admin = serviceDb()
-  const newEmail = email !== now.email
-  if (newEmail) {
-    const { error } = await admin.auth.admin.updateUserById(id, { email, email_confirm: true })
-    if (error) return error.code === 'email_exists' ? fail('This email already has a login.', 'email') : fail('Could not change the email: ' + error.message, 'email')
-  }
-  const { error } = await client.rpc('admin_update_user', { p_id: id, ...fields })
-  if (error) {
-    if (newEmail) await admin.auth.admin.updateUserById(id, { email: now.email, email_confirm: true })
-    return dbError(error)
-  }
+  const { error } = await (await db()).rpc('admin_update_user', { p_id: text(f, 'id'), p_email: email, ...fields })
+  if (error) return dbError(error)
   revalidatePath('/', 'layout')
   return done('Changes saved.')
 }
@@ -210,24 +174,19 @@ export async function setMemberActive(id: string, active: boolean): Promise<Resu
   await requireAdmin()
   const { error } = await (await db()).rpc('admin_set_active', { p_id: id, p_active: active })
   if (error) return dbError(error)
-  // The database already blocks a deactivated person. This also stops new logins.
-  const { error: e } = await serviceDb().auth.admin.updateUserById(id, { ban_duration: active ? 'none' : '876000h' })
   revalidatePath('/', 'layout')
-  if (e && active) return fail('They are active again, but the login is still off. Tap Reactivate once more.')
   return done(active ? 'Login switched on.' : 'Login switched off. Their history is kept.')
 }
 
 export async function resetMemberPassword(id: string): Promise<Result> {
   await requireAdmin()
   const client = await db()
-  const { error } = await client.rpc('admin_mark_password_reset', { p_id: id })
-  if (error) return dbError(error)
   const password = tempPassword()
-  const { data, error: e } = await serviceDb().auth.admin.updateUserById(id, { password })
-  if (e) return fail('Could not reset the password. Try again.')
-  const { data: m } = await client.from('users').select('full_name').eq('id', id).single()
+  const { error } = await client.rpc('admin_reset_password', { p_id: id, p_password: password })
+  if (error) return dbError(error)
+  const { data: m } = await client.from('users').select('full_name, email').eq('id', id).single()
   revalidatePath('/', 'layout')
-  return { ok: true, message: 'New password ready.', secret: { title: 'New temporary password', logins: [{ name: m?.full_name ?? '', email: data.user.email ?? '', password }] } }
+  return { ok: true, message: 'New password ready.', secret: { title: 'New temporary password', logins: [{ name: m?.full_name ?? '', email: m?.email ?? '', password }] } }
 }
 
 /* ---------- admin: settings ---------- */
@@ -256,22 +215,19 @@ export async function addSampleData(): Promise<Result> {
   const client = await db()
   const { count } = await client.from('users').select('id', { count: 'exact', head: true }).eq('is_sample', true)
   if (count) return fail('Sample users are already there. Clear them first.')
-  const admin = serviceDb()
   const made: string[] = []
   const logins = []
   for (const s of SAMPLES) {
     const password = tempPassword()
-    const { data, error } = await admin.auth.admin.createUser({ email: s.email, password, email_confirm: true })
-    const { error: e } = error ? { error } : await client.rpc('admin_add_user', {
-      p_id: data.user.id, p_full_name: s.name, p_phone: null, p_role: s.role, p_manager_id: s.role === 'manager' ? me.id : made[0],
+    const { data, error } = await client.rpc('admin_add_user', {
+      p_email: s.email, p_password: password, p_full_name: s.name, p_phone: null, p_role: s.role, p_manager_id: s.role === 'manager' ? me.id : made[0],
       p_calls: 40, p_connects: 15, p_demos: 3, p_tasks: 10, p_sample: true,
     })
-    if (e) {
-      if (data?.user) await admin.auth.admin.deleteUser(data.user.id)
-      for (const id of made.reverse()) await admin.auth.admin.deleteUser(id)
-      return fail('Could not add sample users: ' + e.message)
+    if (error) {
+      await client.rpc('admin_remove_samples')
+      return fail('Could not add sample users: ' + error.message)
     }
-    made.push(data.user!.id)
+    made.push(data as string)
     logins.push({ name: s.name, email: s.email, password })
   }
   revalidatePath('/', 'layout')
@@ -280,15 +236,8 @@ export async function addSampleData(): Promise<Result> {
 
 export async function clearSampleData(): Promise<Result> {
   await requireAdmin()
-  const { data } = await (await db()).from('users').select('id, role, manager_id, is_sample').returns<Pick<Member, 'id' | 'role' | 'manager_id' | 'is_sample'>[]>()
-  const samples = (data ?? []).filter((u) => u.is_sample)
-  const ids = new Set(samples.map((u) => u.id))
-  if (data?.some((u) => !u.is_sample && u.manager_id && ids.has(u.manager_id))) return fail('A real team member reports to the Sample Manager. Change who they report to first.')
-  const admin = serviceDb()
-  for (const u of samples.sort((a, b) => a.role.localeCompare(b.role))) {
-    const { error } = await admin.auth.admin.deleteUser(u.id)
-    if (error) return fail('Could not remove all sample users. Try again.')
-  }
+  const { data, error } = await (await db()).rpc('admin_remove_samples')
+  if (error) return dbError(error)
   revalidatePath('/', 'layout')
-  return done(samples.length ? 'Sample data cleared.' : 'There is no sample data.')
+  return done(data ? 'Sample data cleared.' : 'There is no sample data.')
 }

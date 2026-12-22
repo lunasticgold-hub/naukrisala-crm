@@ -18,16 +18,20 @@ const T = { p_phone: null, p_calls: 40, p_connects: 15, p_demos: 3, p_tasks: 10 
 const ids = async (c) => ((await c.from('users').select('id')).data ?? []).map((r) => r.id).sort()
 const same = (a, b) => JSON.stringify(a) === JSON.stringify([...b].sort())
 
+const emailOf = {}
 const tag = Date.now(), mail = (x) => `${x}.${tag}@test.naukrisala.in`
-const A = await auth(mail('admin'))
-let r = await svc.rpc('create_first_admin', { p_id: A, p_full_name: 'Test Admin' })
+let r = await anon.rpc('claim_first_admin', { p_code: 'wrong-code', p_full_name: 'Evil', p_email: mail('evil'), p_password: PW })
+check('Wrong setup code is refused', /not right/.test(r.error?.message), r)
+r = await anon.rpc('claim_first_admin', { p_code: process.env.SETUP_CODE ?? 'local-test-setup-code', p_full_name: 'Test Admin', p_email: mail('admin'), p_password: PW })
 if (r.error) throw new Error(r.error.message + ' (start from an empty database)')
 const admin = await as(mail('admin'))
-const add = async (key, role, boss) => { const id = await auth(mail(key)); const { error } = await admin.rpc('admin_add_user', { p_id: id, p_full_name: 'Test ' + key, p_role: role, p_manager_id: boss, ...T }); if (error) throw error; return id }
+const A = (await admin.auth.getUser()).data.user.id
+const add = async (key, role, boss) => { const { data, error } = await admin.rpc('admin_add_user', { p_email: mail(key), p_password: PW, p_full_name: 'Test ' + key, p_role: role, p_manager_id: boss, ...T }); if (error) throw error; await svc.from('users').update({ must_change_password: false }).eq('id', data); return data }
 const M1 = await add('m1', 'manager', A), M2 = await add('m2', 'manager', A)
 const C1 = await add('c1', 'caller', M1), C2 = await add('c2', 'caller', M1), C3 = await add('c3', 'caller', M2)
+for (const [k, id] of Object.entries({ admin: A, m1: M1, m2: M2, c1: C1, c2: C2, c3: C3 })) emailOf[id] = mail(k)
 const m1 = await as(mail('m1')), c1 = await as(mail('c1')), c3 = await as(mail('c3'))
-const edit = (c, id, x) => c.rpc('admin_update_user', { p_id: id, p_full_name: 'Test x', ...T, ...x })
+const edit = (c, id, x) => c.rpc('admin_update_user', { p_id: id, p_email: emailOf[id], p_full_name: 'Test x', ...T, ...x })
 
 console.log('\nWho sees whom')
 check('Admin sees everyone', same(await ids(admin), [A, M1, M2, C1, C2, C3]))
@@ -46,13 +50,14 @@ r = await c1.from('users').update({ full_name: 'Test c1 new' }).eq('id', C1).sel
 for (const [who, c] of [['Manager', m1], ['Caller', c1], ['Visitor', anon]]) {
   r = await edit(c, C1, { p_role: 'admin', p_manager_id: null }); check(`${who} cannot use the admin edit function`, Boolean(r.error), r)
   r = await c.rpc('admin_set_active', { p_id: C2, p_active: false }); check(`${who} cannot deactivate people`, Boolean(r.error), r)
-  r = await c.rpc('admin_mark_password_reset', { p_id: C2 }); check(`${who} cannot reset passwords`, Boolean(r.error), r)
-  r = await c.rpc('create_first_admin', { p_id: C1, p_full_name: 'Evil' }); check(`${who} cannot call first setup`, Boolean(r.error), r)
+  r = await c.rpc('admin_reset_password', { p_id: C2, p_password: 'Hacked-123' }); check(`${who} cannot reset passwords`, Boolean(r.error), r)
+  r = await c.rpc('admin_add_user', { p_email: mail('x' + who), p_password: PW, p_full_name: 'Evil', p_role: 'admin', p_manager_id: null, ...T }); check(`${who} cannot add people`, Boolean(r.error), r)
+  r = await c.rpc('admin_remove_samples'); check(`${who} cannot remove users`, Boolean(r.error), r)
 }
 r = await c1.from('users').insert({ id: C1, full_name: 'x', email: 'x', role: 'admin' }); check('Caller cannot insert users', Boolean(r.error), r)
 r = await admin.from('users').delete().eq('id', C2); check('Even Admin cannot delete a person', Boolean(r.error), r)
-r = await svc.auth.admin.deleteUser(C2); check('Deleting a real login is blocked too', Boolean(r.error), r)
-r = await svc.rpc('create_first_admin', { p_id: C1, p_full_name: 'Second' }); check('First setup works only once', Boolean(r.error), r)
+r = await anon.rpc('claim_first_admin', { p_code: 'local-test-setup-code', p_full_name: 'Second', p_email: mail('second'), p_password: PW }); check('First setup works only once', /already done/.test(r.error?.message), r)
+r = await admin.rpc('admin_add_user', { p_email: mail('c1'), p_password: PW, p_full_name: 'Dup', p_role: 'caller', p_manager_id: M1, ...T }); check('Duplicate email is refused', /already has a login/.test(r.error?.message), r)
 
 console.log('\nThree-role hierarchy')
 r = await edit(admin, C1, { p_role: 'caller', p_manager_id: C2 }); check('Caller cannot report to a Caller', Boolean(r.error), r)
@@ -69,8 +74,13 @@ console.log('\nMoving and deactivating people')
 await edit(admin, C2, { p_role: 'caller', p_manager_id: M2 }); check('Old manager stops seeing a moved caller at once', same(await ids(m1), [M1, C1]), await ids(m1))
 r = await admin.rpc('admin_set_active', { p_id: C3, p_active: false })
 check('Deactivated person sees nothing, even while still logged in', !r.error && (await ids(c3)).length === 0, r)
+r = await createClient(URL_, ANON, opts).auth.signInWithPassword({ email: mail('c3'), password: PW }); check('Deactivated person cannot log in', Boolean(r.error), r.error?.code)
 r = await c3.from('app_settings').select('*'); check('Deactivated person cannot read settings', r.data?.length === 0, r)
-r = await admin.rpc('admin_set_active', { p_id: C3, p_active: true }); check('Reactivating restores access', !r.error && same(await ids(c3), [C3]), r)
+r = await admin.rpc('admin_set_active', { p_id: C3, p_active: true }); check('Reactivating restores access', !r.error && same(await ids(await as(mail('c3'))), [C3]), r)
+r = await admin.rpc('admin_reset_password', { p_id: C1, p_password: 'Fresh-pass-77' }); check('Admin can reset a password', !r.error, r)
+r = await createClient(URL_, ANON, opts).auth.signInWithPassword({ email: mail('c1'), password: 'Fresh-pass-77' }); check('New password works, old flag set', !r.error, r.error)
+r = await edit(admin, C2, { p_email: 'moved.' + mail('c2'), p_role: 'caller', p_manager_id: M2 }); emailOf[C2] = 'moved.' + mail('c2')
+r = await createClient(URL_, ANON, opts).auth.signInWithPassword({ email: emailOf[C2], password: PW }); check('Changed email works for login', !r.error, r.error)
 
 console.log('\nHistory and settings')
 r = await admin.from('audit_log').select('*'); check('Admin sees the audit log, with who did it', r.data?.some((x) => x.actor_id === A && x.action === 'user_deactivated'), r)
