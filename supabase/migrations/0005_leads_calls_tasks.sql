@@ -316,7 +316,7 @@ begin
     if m = any(seen) or exists (select 1 from public.leads where mobile = m) then dups := dups || jsonb_build_object('row', i, 'name', r->>'full_name', 'mobile', m); continue; end if;
     if nullif(r->>'course', '') is not null and not exists (select 1 from public.courses where name = r->>'course') then r := r - 'course'; end if;
     seen := seen || m;
-    select u.id into owner from public.users u where lower(u.email) = lower(btrim(r->>'owner_email')) and u.is_active and app.can_assign_to(u.id);
+    select u.id into owner from public.users u where lower(u.email) = lower(case when btrim(r->>'owner_email') like '%@%' then btrim(r->>'owner_email') else btrim(r->>'owner_email') || '@login.naukrisala-crm.in' end) and u.is_active and app.can_assign_to(u.id);
     begin
       st := coalesce(nullif(case lower(btrim(r->>'stage')) when 'calling' then 'attempting' when 'negotiation' then 'payment_pending' when 'converted' then 'enrolled'
         else replace(lower(btrim(r->>'stage')), ' ', '_') end, '')::public.lead_stage, case when owner is null then 'new' else 'assigned' end::public.lead_stage);
