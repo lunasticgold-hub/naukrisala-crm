@@ -6,3 +6,4 @@ deploy/ollama
 deploy/caddy
 deploy/jitsi
 deploy/backups
+__pycache__
