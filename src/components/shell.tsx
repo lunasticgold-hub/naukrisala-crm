@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { setTheme } from '@/lib/actions'
 import { ROLE_LABEL, type Role } from '@/lib/types'
 import { Sheet, ToastProvider } from './client'
+import { OutboxPill } from './outbox-pill'
 import { Avatar, button, Logo, RolePill } from './ui'
 
 type Person = { id: string; full_name: string; email: string; role: Role }
@@ -85,6 +86,7 @@ export function Shell({ me, people, collapsed: start, unread = 0, pending = 0, c
             </button>
             <button onClick={() => setSearching(true)} aria-label="Search" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-tint sm:hidden"><Search size={20} strokeWidth={1.8} /></button>
             {me.role === 'admin' && path !== '/team' && path !== '/settings/users' && <Link href="/settings/users?add=1" className={button('primary', 'sm') + ' max-sm:hidden sm:ml-3'}><Plus size={18} /> Add member</Link>}
+            <OutboxPill />
             <span className="max-sm:hidden"><ThemeButton /></span>
             <Link href="/notifications" aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'} title="Notifications" className="relative flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-tint"><Bell size={20} strokeWidth={1.8} />{unread > 0 && <span className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-bad px-1 text-center text-[10px] font-bold leading-4 text-white">{unread > 9 ? '9+' : unread}</span>}</Link>
             <form action="/auth/signout" method="post" className="max-sm:hidden"><button aria-label="Log out" title="Log out" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-tint"><LogOut size={20} strokeWidth={1.8} /></button></form>

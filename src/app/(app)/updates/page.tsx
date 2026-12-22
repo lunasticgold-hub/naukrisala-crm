@@ -19,8 +19,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     c.from('app_settings').select('value').eq('key', 'daily_update').maybeSingle(),
     me.role === 'admin' ? Promise.resolve({ data: null }) : c.from('app_settings').select('value').eq('key', 'whatsapp_status').maybeSingle(),
   ])
+  const { data: adminWa } = me.role === 'admin' ? { data: null } : await c.rpc('admin_whatsapp')
   const mine = (updates ?? []).find((u) => u.user_id === me.id && u.day === today()) ?? null
   return <DailyUpdates me={{ id: me.id, role: me.role, name: me.full_name }} updates={updates ?? []} stats={(stats ?? {}) as Record<string, number>} mine={mine}
     people={(people ?? []).filter((p) => !p.removed_at)} due={String((setting?.value as { due?: string })?.due ?? '20:30')} today={today()} filter={{ person: person ?? '', day: day ?? '' }}
-    waConnected={Boolean((wa?.value as { connected?: boolean } | null)?.connected)} />
+    waConnected={Boolean((wa?.value as { connected?: boolean } | null)?.connected)} adminWa={(adminWa as string | null) ?? null} />
 }

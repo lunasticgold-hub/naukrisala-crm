@@ -1,0 +1,8 @@
+node_modules
+deploy/.env
+deploy/data
+deploy/models
+deploy/ollama
+deploy/caddy
+deploy/jitsi
+deploy/backups

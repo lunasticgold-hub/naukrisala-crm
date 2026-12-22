@@ -10,17 +10,17 @@ export type NoteTaker = { paused: boolean; provider_connected: boolean; join_org
   retention_days: number; proposed_in_email: 'omit' | 'label'; send_from: string; bot_name: string; bot_email: string; vocabulary: string[]; removed_series: string[] }
 
 export const BOT: Record<string, { label: string; cls: string; live?: boolean }> = {
-  will_join: { label: 'Note taker will join', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200' },
+  will_join: { label: 'Note taker on', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200' },
   joining: { label: 'Joining…', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200', live: true },
   waiting_admit: { label: 'Waiting to be admitted', cls: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200', live: true },
-  recording: { label: 'Recording', cls: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200', live: true },
+  recording: { label: 'Recording now', cls: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200', live: true },
   left: { label: 'Note taker left', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300' },
   removed: { label: 'Note taker removed', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300' },
   skipped: { label: 'Skipped', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300' },
-  not_connected: { label: 'Bot not connected yet', cls: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' },
-  manual: { label: 'Notes added by hand', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300' },
+  not_connected: { label: 'Free server not set up', cls: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' },
+  manual: { label: 'Record or upload', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300' },
 }
-export const PLATFORM: Record<string, string> = { google_meet: 'Google Meet', zoom: 'Zoom', teams: 'Microsoft Teams', in_person: 'In person', upload: 'Recording upload', other: 'Online' }
+export const PLATFORM: Record<string, string> = { google_meet: 'Google Meet', jitsi: 'Jitsi (team)', zoom: 'Zoom', teams: 'Microsoft Teams', in_person: 'In person', upload: 'Recording upload', other: 'Online' }
 export const stamp = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 /** Reads pasted transcripts: "[12:05] Riya: text", "00:12:05 Riya - text", or "Riya: text". */
@@ -34,6 +34,27 @@ export function parseTranscript(raw: string): Seg[] {
       out.push({ speaker: m[2].trim(), start: sec, text: m[3].trim() })
     } else if (out.length) out[out.length - 1].text += ' ' + t
     else out.push({ speaker: 'Speaker 1', start: 0, text: t })
+  }
+  return out
+}
+
+/** Reads caption files from Zoom/Meet/Teams (.vtt, .srt, .sbv). Lines like "Riya: text" or "<v Riya>text" keep the speaker. */
+export function parseCaptions(raw: string): Seg[] {
+  const out: Seg[] = []
+  const t = (s: string) => { const m = s.trim().match(/(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/); return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 1000 : 0 }
+  const blocks = raw.replace(/\r/g, '').split(/\n\s*\n/)
+  for (const b of blocks) {
+    const lines = b.split('\n').filter((l) => l.trim() && !/^WEBVTT|^NOTE|^\d+$/.test(l.trim()))
+    const ti = lines.findIndex((l) => /-->|^\d+:\d+:\d+[.,]\d+,\d+:\d+:\d+/.test(l))
+    if (ti < 0) continue
+    const [a, z] = lines[ti].split(/-->|,(?=\d+:\d+:\d+)/)
+    let text = lines.slice(ti + 1).join(' ').trim(), speaker = 'Speaker 1'
+    const v = text.match(/^<v\s+([^>]+)>(.*)$/) ?? text.match(/^([^:]{1,40}):\s+(.*)$/)
+    if (v) { speaker = v[1].trim(); text = v[2].replace(/<\/v>/g, '').trim() }
+    text = text.replace(/<[^>]+>/g, '')
+    if (!text) continue
+    const last = out.at(-1)
+    if (last && last.speaker === speaker && t(a) - (last.end ?? last.start) < 2) { last.text += ' ' + text; last.end = t(z) } else out.push({ speaker, start: Math.round(t(a)), end: Math.round(t(z)), text })
   }
   return out
 }

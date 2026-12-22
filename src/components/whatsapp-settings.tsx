@@ -5,12 +5,14 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { saveUpdateSettings, waCheck, waRetry, waSave, waTest } from '@/lib/team-actions'
+import { waMarkManual, type waState } from '@/lib/free-actions'
+import { WaConnect } from './wa-connect'
 import { shortWhen } from '@/lib/leads'
 import { showPhone } from '@/lib/format'
 import { useToast } from './client'
 import { button, inputClass } from './ui'
 
-type S = { events: Record<string, boolean>; templates: Record<string, string>; meta_templates: Record<string, { name: string }>; quiet_start: string; quiet_end: string; quiet_exempt_admin: boolean; daily_cap: number; dispatch_url: string | null }
+type S = { provider?: 'self_hosted' | 'cloud_api'; events: Record<string, boolean>; templates: Record<string, string>; meta_templates: Record<string, { name: string }>; quiet_start: string; quiet_end: string; quiet_exempt_admin: boolean; daily_cap: number; dispatch_url: string | null }
 type St = { connected?: boolean; number?: string; name?: string; quality?: string; reason?: string; error?: string; checked_at?: string }
 type Msg = { id: number; event_type: string; recipient_name: string | null; number: string; body: string; status: string; error: string | null; attempts: number; created_at: string; sent_at: string | null; next_try_at: string }
 const EVENTS: [string, string][] = [
@@ -21,7 +23,7 @@ const EVENTS: [string, string][] = [
 ]
 const TONE: Record<string, string> = { sent: 'text-blue-text', delivered: 'text-ok', read: 'text-ok', failed: 'text-bad', retry: 'text-warn', queued: 'text-muted', sending: 'text-muted', skipped: 'text-muted' }
 
-export function WhatsAppSettings({ s, status, daily, log, myNumber, myId, project }: { s: S; status: St; daily: { due: string; missing_after: string; notify_edits: boolean }; log: Msg[]; myNumber: string | null; myId: string; project: string }) {
+export function WhatsAppSettings({ s, status, daily, log, myNumber, myId, project, wa }: { s: S; status: St; daily: { due: string; missing_after: string; notify_edits: boolean }; log: Msg[]; myNumber: string | null; myId: string; project: string; wa: Awaited<ReturnType<typeof waState>> }) {
   const router = useRouter(); const toast = useToast(); const [busy, go] = useTransition()
   const [v, setV] = useState(s); const [d, setD] = useState(daily); const [f, setF] = useState('all')
   const run = (fn: () => Promise<{ ok: boolean; message: string } | null>) => go(async () => { toast(await fn()); router.refresh() })
@@ -30,15 +32,20 @@ export function WhatsAppSettings({ s, status, daily, log, myNumber, myId, projec
   return (
     <div className="grid max-w-5xl items-start gap-5 lg:grid-cols-2 [&>*]:min-w-0">
       <section className="card p-5 lg:col-span-2">
+        <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-line/50 p-1">{([['self_hosted', 'Free: linked WhatsApp'], ['cloud_api', 'Official API (paid by Meta)']] as const).map(([k, l]) => <button key={k} onClick={() => { setV({ ...v, provider: k }); run(() => waSave({ provider: k })) }} aria-pressed={(v.provider ?? 'self_hosted') === k} className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${(v.provider ?? 'self_hosted') === k ? 'bg-surface shadow-card' : 'text-muted'}`}>{l}</button>)}</div>
+        {(v.provider ?? 'self_hosted') === 'self_hosted' ? <WaConnect initial={wa} /> : <p className="text-sm">Official API is selected. Set it up below. The free linked WhatsApp is not used.</p>}
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4"><span className="mr-auto text-sm">Test goes to your own number: {myNumber ? <b>{showPhone(myNumber)}</b> : <><b>not added yet</b> — <Link href={`/team/${myId}`} className="underline">add it on your profile</Link></>}.</span>
+          <button disabled={busy || !status.connected} onClick={() => run(waTest)} className={button('primary', 'sm')}><Send size={16} /> Send test message</button></div>
+        {failed > 0 && <p className="mt-3 flex items-center gap-2 rounded-lg bg-bad-bg p-2 text-sm font-medium text-bad"><TriangleAlert size={16} /> {failed} message{failed === 1 ? '' : 's'} failed. The CRM actions still went through; send them by hand from the log below.</p>}
+      </section>
+      <details className="card p-5 lg:col-span-2" open={v.provider === 'cloud_api'}>
+        <summary className="mb-3 cursor-pointer font-semibold">Official WhatsApp Business API (optional; Meta charges per message)</summary>
         <div className="flex flex-wrap items-center gap-3">
           {status.connected ? <CircleCheck size={28} className="text-ok" aria-hidden /> : <CircleDashed size={28} className="text-muted" aria-hidden />}
           <div className="mr-auto min-w-0"><p className="text-lg font-semibold">{status.connected ? `Connected as ${status.number}` : 'Not connected'}</p>
             <p className="text-sm text-muted">{status.connected ? `${status.name ?? 'WhatsApp Business'} · official Cloud API${status.quality ? ` · quality ${status.quality}` : ''}` : status.reason === 'error' ? `Error: ${status.error}` : 'In-app notifications work now. WhatsApp starts as soon as the keys below are added.'}{status.checked_at && ` · checked ${shortWhen(status.checked_at)}`}</p></div>
           <button disabled={busy} onClick={() => run(waCheck)} className={button('secondary', 'sm')}><RefreshCw size={16} /> Check connection</button>
-          <button disabled={busy || !status.connected} onClick={() => run(waTest)} className={button('primary', 'sm')}><Send size={16} /> Send test message</button>
         </div>
-        <p className="mt-3 text-sm">Test goes to your own number: {myNumber ? <b>{showPhone(myNumber)}</b> : <><b>not added yet</b> — <Link href={`/team/${myId}`} className="underline">add it on your profile</Link></>}.</p>
-        {failed > 0 && <p className="mt-3 flex items-center gap-2 rounded-lg bg-bad-bg p-2 text-sm font-medium text-bad"><TriangleAlert size={16} /> {failed} message{failed === 1 ? '' : 's'} failed. The CRM actions still went through; see the log below.</p>}
         {!status.connected && (
           <details className="mt-4 rounded-xl border border-line p-4" open>
             <summary className="cursor-pointer font-semibold">How to connect (about 20 minutes, one time)</summary>
@@ -53,8 +60,7 @@ export function WhatsAppSettings({ s, status, daily, log, myNumber, myId, projec
             <p className="mt-3 rounded-lg bg-tint p-3 text-xs">Why no QR code? Linking your personal WhatsApp by QR needs a server that stays switched on all the time, and Meta can restrict numbers used this way. The official Cloud API is made for alerts like these and works with this CRM’s hosting. Meta charges a small fee per template message; check Meta’s current WhatsApp pricing for India.</p>
           </details>
         )}
-      </section>
-
+      </details>
       <section className="card divide-y divide-line px-5">
         <h2 className="py-3 text-lg font-semibold">What to send</h2>
         {EVENTS.map(([k, l]) => <label key={k} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm font-medium">{l}<input type="checkbox" checked={Boolean(v.events?.[k])} onChange={(e) => setV({ ...v, events: { ...v.events, [k]: e.target.checked } })} className="size-5 shrink-0" /></label>)}
@@ -100,6 +106,7 @@ export function WhatsAppSettings({ s, status, daily, log, myNumber, myId, projec
                 {m.status === 'queued' && new Date(m.next_try_at) > new Date() && <p className="text-xs text-muted">Held for quiet hours until {shortWhen(m.next_try_at)}</p>}</div>
               <span className={`text-sm font-semibold capitalize ${TONE[m.status] ?? ''}`}>{m.status}{m.attempts > 1 && ` (${m.attempts} tries)`}</span>
               {['failed', 'skipped'].includes(m.status) && <button disabled={busy} onClick={() => run(() => waRetry(m.id))} className={button('secondary', 'sm')}>Retry</button>}
+              {['failed', 'skipped', 'queued', 'retry'].includes(m.status) && <a href={`https://wa.me/${m.number.replace(/\D/g, '')}?text=${encodeURIComponent(m.body)}`} target="_blank" rel="noreferrer" onClick={() => setTimeout(() => run(() => waMarkManual(m.id)), 800)} className={button('secondary', 'sm')}>Send by hand</a>}
             </li>))}</ul>
         )}
       </section>

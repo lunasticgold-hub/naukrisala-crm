@@ -1,0 +1,21 @@
+import { cookies } from 'next/headers'
+import { NextResponse } from 'next/server'
+import { exchange, site } from '@/lib/google'
+import { getMe } from '@/lib/session'
+import { db } from '@/lib/supabase'
+
+export async function GET(req: Request) {
+  const me = await getMe()
+  const u = new URL(req.url)
+  const back = (msg: string) => NextResponse.redirect(`${site()}/settings/note-taker?google=${encodeURIComponent(msg)}`)
+  if (me.role !== 'admin') return NextResponse.redirect(`${site()}/`)
+  if (u.searchParams.get('error')) return back('cancelled')
+  const state = (await cookies()).get('g_state')?.value
+  if (!state || state !== u.searchParams.get('state')) return back('expired')
+  try {
+    const g = await exchange(u.searchParams.get('code') ?? '')
+    const { error } = await (await db()).rpc('google_save', { p_email: g.email, p_scopes: g.scopes, p_enc: g.sealed })
+    if (error) return back('failed')
+    return back('connected')
+  } catch { return back('failed') }
+}

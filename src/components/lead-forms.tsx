@@ -4,9 +4,11 @@ import { CheckCircle2, MessageCircle, ScrollText } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
-import { addNote, createLead, createTask, findMobile, logCall, logWhatsapp, setStage } from '@/lib/lead-actions'
+import { addNote, createTask, findMobile, logCall, logWhatsapp, setStage } from '@/lib/lead-actions'
 import { chipTime, fillTemplate, istToIso, LOST_REASONS, OUTCOMES, SOURCES, STAGES, TASK_TYPES, waLink, type Lead, type Outcome, type Stage, type Template } from '@/lib/leads'
 import type { Result } from '@/lib/types'
+import { createLeadOnce } from '@/lib/free-actions'
+import { enqueue, offline } from '@/lib/outbox'
 import { Sheet, useToast } from './client'
 import { button, Field, Input, inputClass } from './ui'
 
@@ -22,17 +24,21 @@ export function AddLead({ courses, people, canAssign, onClose }: { courses: stri
   const [busy, start] = useTransition()
   const [more, setMore] = useState(false)
   const check = async (v: string) => {
-    if (v.replace(/\D/g, '').length < 10) return setDup(null)
-    const d = await findMobile(v)
-    setDup(d?.exists ? d : null)
+    if (v.replace(/\D/g, '').length < 10 || offline()) return setDup(null)
+    try { const d = await findMobile(v); setDup(d?.exists ? d : null) } catch { setDup(null) } // offline: checked again when it syncs
   }
   return (
     <Sheet title="Add lead" onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => {
         e.preventDefault()
         const p = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
+        const ref = crypto.randomUUID()
+        const later = () => { enqueue('lead', p, `Lead: ${p.full_name || p.mobile}`); toast({ ok: true, message: 'No internet. Lead saved on this phone and will be sent automatically.' }); onClose() }
+        if (offline()) return later()
         start(async () => {
-          const res = await createLead(p); setR(res)
+          let res
+          try { res = await createLeadOnce(p, ref) } catch { return later() }
+          setR(res)
           if (res?.ok) { toast(res); onClose(); router.push(`/leads/${res.id}`) }
         })
       }}>

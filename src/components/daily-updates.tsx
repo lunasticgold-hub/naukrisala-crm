@@ -4,6 +4,7 @@ import { Check, ClipboardPen } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { submitUpdate } from '@/lib/team-actions'
+import { enqueue, offline } from '@/lib/outbox'
 import { shortWhen } from '@/lib/leads'
 import { useToast } from './client'
 import { UpdateCard } from './person-extras'
@@ -12,7 +13,7 @@ import { button, Empty, inputClass, PageHead } from './ui'
 type Upd = Parameters<typeof UpdateCard>[0]['d'] & { user_id: string }
 type P = { id: string; full_name: string; role: string; is_active: boolean }
 
-export function DailyUpdates({ me, updates, stats, mine, people, due, today, filter, waConnected }: { me: { id: string; role: string; name: string }; updates: Upd[]; stats: Record<string, number>; mine: Upd | null; people: P[]; due: string; today: string; filter: { person: string; day: string }; waConnected: boolean }) {
+export function DailyUpdates({ me, updates, stats, mine, people, due, today, filter, waConnected, adminWa }: { me: { id: string; role: string; name: string }; updates: Upd[]; stats: Record<string, number>; mine: Upd | null; people: P[]; due: string; today: string; filter: { person: string; day: string }; waConnected: boolean; adminWa: string | null }) {
   const router = useRouter(); const toast = useToast(); const [busy, go] = useTransition(); const [err, setErr] = useState<{ message: string; field?: string } | null>(null)
   const [editing, setEditing] = useState(!mine); const [sentNow, setSentNow] = useState(false)
   const name = Object.fromEntries(people.map((p) => [p.id, p.full_name]))
@@ -38,12 +39,15 @@ export function DailyUpdates({ me, updates, stats, mine, people, due, today, fil
               <p className="flex items-center gap-2 font-semibold text-ok"><Check size={20} /> Sent {shortWhen(mine.submitted_at)}{mine.edited_at && ' · edited'}</p>
               <p className="mt-1 text-sm text-muted">{sentNow || !mine.edited_at ? (waConnected ? 'Admin notified in the CRM and on WhatsApp ✓' : 'Admin notified in the CRM ✓') : ''}</p>
               <div className="mt-3"><UpdateCard d={mine} /></div>
+              {adminWa && <a href={`https://wa.me/${adminWa.replace(/\D/g, '')}?text=${encodeURIComponent(`📋 Daily update — ${me.name}\nCalls ${mine.auto_stats?.calls ?? 0} · Connected ${mine.auto_stats?.connected ?? 0} · Tasks done ${mine.auto_stats?.tasks_done ?? 0}\nDone: ${mine.done}\nBlocked: ${mine.blocked || 'None'}`)}`} target="_blank" rel="noreferrer" className={button('ghost', 'sm') + ' mt-2'}>{waConnected ? 'Also send on WhatsApp by hand' : 'WhatsApp alerts are off: send it by hand'}</a>}
               <button onClick={() => setEditing(true)} className={button('secondary', 'sm') + ' mt-3'}>Edit today’s update</button>
             </div>
           ) : (
             <form className="card space-y-4 p-4" onSubmit={(e) => {
               e.preventDefault(); const f = new FormData(e.currentTarget)
-              go(async () => { const r = await submitUpdate({ done: String(f.get('done')), left_over: String(f.get('left')), blocked: String(f.get('blocked')), tomorrow: String(f.get('tomorrow')) }); if (r?.ok) { toast(r); setEditing(false); setSentNow(true); setErr(null); router.refresh() } else setErr(r ?? { message: "Could not send." }) })
+              const pl = { done: String(f.get('done')), left_over: String(f.get('left')), blocked: String(f.get('blocked')), tomorrow: String(f.get('tomorrow')) }
+              if (offline()) { enqueue('update', pl, 'Daily update'); toast({ ok: true, message: 'No internet. Your update is saved on this phone and will be sent automatically.' }); return }
+              go(async () => { const r = await submitUpdate(pl); if (r?.ok) { toast(r); setEditing(false); setSentNow(true); setErr(null); router.refresh() } else setErr(r ?? { message: "Could not send." }) })
             }}>
               {[['done', 'Done today', 'Calls, demos, follow-ups, anything finished', mine?.done], ['left', 'Left / pending', 'What is still open', mine?.left_over], ['blocked', 'Blocked / need help', 'Leave empty if nothing', mine?.blocked], ['tomorrow', 'Tomorrow’s plan', 'Top 2–3 things', mine?.tomorrow]].map(([k, l, ph, v]) => (
                 <div key={k as string}><label htmlFor={`du-${k}`} className="mb-1 block font-semibold">{l}{k === 'done' && <span className="text-bad"> *</span>}</label>

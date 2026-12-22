@@ -1,4 +1,4 @@
-import { ChevronRight, ClipboardList, Clock, FlaskConical, Globe, MessageCircle, PhoneCall, UserCog, Video } from 'lucide-react'
+import { ChevronRight, ClipboardList, Clock, FlaskConical, Globe, MessageCircle, PhoneCall, Server, UserCog, Video } from 'lucide-react'
 import Link from 'next/link'
 import { ThemeButton } from '@/components/shell'
 import { button, PageHead } from '@/components/ui'
@@ -9,6 +9,7 @@ export const metadata = { title: 'Settings' }
 const ADMIN = [
   { href: '/settings/users', label: 'Team members', text: 'Add, edit or deactivate people. Set role, reporting and targets.', icon: UserCog },
   { href: '/settings/calling', label: 'Calling setup', text: 'Auto-assign, WhatsApp messages, caller script.', icon: PhoneCall },
+  { href: '/settings/server', label: 'Free server', text: 'Health of the free server for WhatsApp, transcription and AI notes. ₹0 a month.', icon: Server },
   { href: '/settings/whatsapp', label: 'WhatsApp', text: 'Connect WhatsApp alerts, choose what is sent, delivery log.', icon: MessageCircle },
   { href: '/settings/website-leads', label: 'Website leads', text: 'Connect the website form and Google Sheet so leads arrive by themselves.', icon: Globe },
   { href: '/settings/note-taker', label: 'Note taker', text: 'NaukriSala Notes: auto-join, pause, removed series, email settings.', icon: Video },

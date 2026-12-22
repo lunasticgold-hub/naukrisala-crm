@@ -3,7 +3,7 @@ import { SUPABASE_KEY, SUPABASE_URL } from '@/lib/env'
 
 // Website forms and Google Sheets post new leads here. The key is checked inside the database (only its hash is stored).
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type, x-api-key' }
-const FIELDS = ['full_name', 'mobile', 'whatsapp', 'email', 'city', 'course', 'source', 'source_url', 'notes'] as const
+const FIELDS = ['full_name', 'mobile', 'whatsapp', 'email', 'city', 'course', 'source', 'source_url', 'notes', 'idempotency_key', 'website', 'hp'] as const
 const ALIASES: Record<string, (typeof FIELDS)[number]> = { name: 'full_name', fullname: 'full_name', phone: 'mobile', mobile_number: 'mobile', phone_number: 'mobile', message: 'notes', page: 'source_url', url: 'source_url' }
 
 export function OPTIONS() { return new Response(null, { status: 204, headers: cors }) }
@@ -24,7 +24,8 @@ export async function POST(req: Request) {
   }
   if (!p.source_url && req.headers.get('referer')) p.source_url = req.headers.get('referer')!.slice(0, 500)
   const anon = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
-  const { data, error } = await anon.rpc('webhook_lead', { p_token: key, p })
-  if (error) return Response.json({ ok: false, error: error.code === '42501' ? 'Wrong key' : error.message }, { status: error.code === '42501' ? 401 : 400, headers: cors })
+  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || req.headers.get('x-real-ip') || null
+  const { data, error } = await anon.rpc('webhook_lead', { p_token: key, p, p_ip: ip })
+  if (error) return Response.json({ ok: false, error: error.code === '42501' ? 'Wrong key' : error.message }, { status: error.code === '42501' ? 401 : error.hint === 'rate' ? 429 : 400, headers: cors })
   return Response.json({ ok: true, ...(data as object) }, { headers: cors })
 }

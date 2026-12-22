@@ -18,7 +18,7 @@ export function NotConnected({ admin }: { admin: boolean }) {
   return (
     <div className="mb-4 flex gap-3 rounded-xl border border-amber-300 bg-warn-bg p-3 text-sm text-warn">
       <Info size={18} className="mt-0.5 shrink-0" aria-hidden />
-      <p><b>The NaukriSala Notes bot is not connected yet,</b> so it cannot join calls on its own. You can still add meetings, paste or type the notes and transcript, add action items for review, and send notes by email.{admin && <> <Link href="/settings/note-taker" className="font-semibold underline">What is needed</Link></>}</p>
+      <p><b>The free server is not set up yet,</b> so recordings cannot be transcribed. You can still add meetings, upload a transcript file, write notes, add action items for review and send notes.{admin && <> <Link href="/settings/server" className="font-semibold underline">Set up the free server</Link></>}</p>
     </div>
   )
 }
