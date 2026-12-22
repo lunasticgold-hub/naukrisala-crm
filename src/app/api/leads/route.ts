@@ -26,6 +26,6 @@ export async function POST(req: Request) {
   const anon = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
   const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || req.headers.get('x-real-ip') || null
   const { data, error } = await anon.rpc('webhook_lead', { p_token: key, p, p_ip: ip })
-  if (error) return Response.json({ ok: false, error: error.code === '42501' ? 'Wrong key' : error.message }, { status: error.code === '42501' ? 401 : error.hint === 'rate' ? 429 : 400, headers: cors })
+  if (error) return Response.json({ ok: false, error: error.code === '42501' ? 'Wrong key' : error.code === 'P0001' ? error.message : 'Could not save the lead. Please try again.' }, { status: error.code === '42501' ? 401 : error.hint === 'rate' ? 429 : 400, headers: cors })
   return Response.json({ ok: true, ...(data as object) }, { headers: cors })
 }
