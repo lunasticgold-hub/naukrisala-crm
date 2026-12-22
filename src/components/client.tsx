@@ -57,7 +57,7 @@ export function Sheet({ title, onClose, children, locked = false }: { title: str
 export function SecretSheet({ secret, onClose }: { secret: NonNullable<NonNullable<Result>['secret']>; onClose: () => void }) {
   return (
     <Sheet title={secret.title} onClose={onClose} locked>
-      <p className="mb-4 rounded-lg bg-warn-bg p-3 text-sm font-medium text-warn">Copy this now. It will not be shown again. Share it in person or on a call, not on WhatsApp.</p>
+      <p className="mb-4 rounded-lg bg-warn-bg p-3 text-sm font-medium text-warn">Tap Copy login to copy the username and password, then paste it to them. Passwords are not stored in a readable form, so need it again later? Tap Get login on their row.</p>
       <ul className="space-y-3">
         {secret.logins.map((l) => <Login key={l.email} {...l} />)}
       </ul>
@@ -66,6 +66,10 @@ export function SecretSheet({ secret, onClose }: { secret: NonNullable<NonNullab
     </Sheet>
   )
 }
+function loginMessage(name: string, email: string, password: string) {
+  return `Hi ${name.split(' ')[0]}, your NaukriSala CRM login:\n\nOpen: ${location.origin}\nLogin: ${email}\nPassword: ${password}\n\nPlease keep this private.`
+}
+
 function Login({ name, email, password }: { name: string; email: string; password: string }) {
   const [copied, setCopied] = useState(false)
   return (
@@ -75,8 +79,8 @@ function Login({ name, email, password }: { name: string; email: string; passwor
         <p className="break-all text-sm text-muted">{email.endsWith('@login.naukrisala-crm.in') ? 'Login ID: ' : ''}{email}</p>
         <p data-testid="temp-password" className="mt-1 select-all font-mono text-base font-semibold">{password}</p>
       </div>
-      <button type="button" className={button('secondary', 'sm')} onClick={async () => { await navigator.clipboard.writeText(`Login: ${email}\nPassword: ${password}`); setCopied(true) }}>
-        {copied ? <><Check size={18} /> Copied</> : <><Copy size={18} /> Copy</>}
+      <button type="button" className={button(copied ? 'secondary' : 'primary', 'sm')} onClick={async () => { await navigator.clipboard.writeText(loginMessage(name, email, password)); setCopied(true) }}>
+        {copied ? <><Check size={18} /> Copied</> : <><Copy size={18} /> Copy login</>}
       </button>
     </li>
   )

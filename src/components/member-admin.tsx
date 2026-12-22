@@ -102,19 +102,19 @@ export function MemberActions({ member, bosses, isMe, compact = false }: { membe
   return (
     <div className={compact ? 'flex justify-end' : 'flex flex-wrap gap-2'}>
       {icon('Edit', Pencil, () => setOpen('edit'))}
-      {!isMe && member.is_active && icon('Reset password', KeyRound, () => setOpen('reset'))}
+      {!isMe && member.is_active && icon('Get login', KeyRound, () => setOpen('reset'))}
       {!isMe && (member.is_active ? icon('Deactivate', UserX, () => setOpen('active'), true) : icon('Reactivate', UserCheck, () => run(() => setMemberActive(member.id, true))))}
       {open === 'edit' && <Sheet title={`Edit ${member.full_name}`} onClose={() => setOpen(undefined)}><MemberForm member={member} bosses={bosses} onDone={(r) => { setOpen(undefined); toast(r) }} /></Sheet>}
       {open === 'reset' && (
-        <Sheet title={`Reset ${first}'s password`} onClose={() => setOpen(undefined)} locked={busy}>
+        <Sheet title={`Get ${first}'s login`} onClose={() => setOpen(undefined)} locked={busy}>
           <form onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get('new_password') ?? ''); run(() => resetMemberPassword(member.id, v)) }} className="space-y-4">
-            <p>Their current password stops working straight away.</p>
+            <p>Old passwords cannot be shown again, so this sets a new one for {first}. The old one stops working straight away. Then tap Copy login to copy the username and password.</p>
             <Field label="New password (optional)" hint="Type one yourself, or leave blank for an automatic one they change at first login.">
               <PasswordInput name="new_password" autoComplete="new-password" />
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <button type="button" disabled={busy} onClick={() => setOpen(undefined)} className={button('secondary')}>Cancel</button>
-              <button disabled={busy} className={button()}>{busy ? 'Please wait...' : 'Reset password'}</button>
+              <button disabled={busy} className={button()}>{busy ? 'Please wait...' : 'Get login to share'}</button>
             </div>
           </form>
         </Sheet>
