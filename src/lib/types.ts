@@ -8,10 +8,11 @@ export type Member = {
   phone: string | null
   role: Role
   manager_id: string | null
-  daily_call_target: number
-  daily_connect_target: number
-  daily_demo_target: number
-  daily_task_target: number
+  daily_call_target: number | null
+  daily_connect_target: number | null
+  daily_demo_target: number | null
+  daily_task_target: number | null
+  has_real_email: boolean
   is_active: boolean
   is_sample: boolean
   must_change_password: boolean

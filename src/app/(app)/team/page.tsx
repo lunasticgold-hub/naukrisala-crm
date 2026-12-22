@@ -72,7 +72,7 @@ function Row({ u, head = false }: { u: Member; head?: boolean }) {
         <span className="relative"><Avatar name={u.full_name} />{live && <span className="absolute bottom-0 right-0 size-3 rounded-full border-2 border-surface bg-ok" />}</span>
         <span className="min-w-0 flex-1">
           <span className="block break-words font-semibold leading-snug">{u.full_name}</span>
-          <span className="block truncate text-sm text-muted">{u.is_active ? lastSeen(u.last_seen_at) : 'Login switched off'}{u.role === 'caller' && u.is_active && ` · ${u.daily_call_target} calls a day`}</span>
+          <span className="block truncate text-sm text-muted">{u.is_active ? lastSeen(u.last_seen_at) : 'Login switched off'}{u.role === 'caller' && u.is_active && u.daily_call_target !== null && ` · ${u.daily_call_target} calls a day`}</span>
         </span>
         <span className="flex flex-col items-end gap-1">{u.is_active ? <RolePill role={u.role} /> : <Pill>Off</Pill>}{u.is_sample && <SamplePill />}</span>
       </Link>

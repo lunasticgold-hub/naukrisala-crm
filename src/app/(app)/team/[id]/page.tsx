@@ -44,12 +44,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           <div><dt className="text-muted">Reports to</dt><dd className="mt-0.5 font-medium">{manager ? <Link className="text-blue-text underline-offset-2 hover:underline" href={`/team/${manager.id}`}>{manager.full_name}</Link> : u.id === me.id && boss ? boss.full_name : u.role === 'admin' ? 'No one (Admin)' : 'Not shown'}</dd></div>
           <div><dt className="text-muted">Last active</dt><dd className="mt-0.5 font-medium">{lastSeen(u.last_seen_at)}</dd></div>
           <div><dt className="text-muted">Added</dt><dd className="mt-0.5 font-medium">{dateTime(u.created_at)}</dd></div>
-          <div className="min-w-0"><dt className="text-muted">Email</dt><dd className="mt-0.5 break-all font-medium">{u.email}</dd></div>
+          <div className="min-w-0"><dt className="text-muted">{u.has_real_email ? 'Email' : 'Login ID'}</dt><dd className="mt-0.5 break-all font-medium">{u.email}</dd></div>
         </dl>
         {u.id !== me.id && (
           <div className="mt-5 flex flex-wrap gap-2">
             {u.phone && <><a href={`tel:${u.phone}`} className={button('secondary', 'sm')}><Phone size={18} /> {showPhone(u.phone)}</a><a href={`https://wa.me/${u.phone.slice(1)}`} target="_blank" rel="noreferrer" className={button('secondary', 'sm')}><MessageCircle size={18} /> WhatsApp</a></>}
-            <a href={`mailto:${u.email}`} className={button('secondary', 'sm')}><Mail size={18} /> Email</a>
+            {u.has_real_email && <a href={`mailto:${u.email}`} className={button('secondary', 'sm')}><Mail size={18} /> Email</a>}
           </div>
         )}
         {me.role === 'admin' && <div className="mt-4 border-t border-line pt-4"><MemberActions member={u} bosses={all} isMe={u.id === me.id} /></div>}
@@ -57,7 +57,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       {u.role !== 'admin' && (
         <section>
           <h2 className="mb-3 text-lg font-semibold">Daily targets</h2>
-          <div className="grid grid-cols-4 gap-2 sm:gap-3">{targets.map(([l, n]) => <div key={l} className="card p-3 text-center sm:p-4"><p className="text-2xl font-bold tabular-nums">{n}</p><p className="text-xs text-muted sm:text-sm">{l}</p></div>)}</div>
+          <div className="grid grid-cols-4 gap-2 sm:gap-3">{targets.map(([l, n]) => <div key={l} className="card p-3 text-center sm:p-4"><p className="text-2xl font-bold tabular-nums">{n ?? '—'}</p><p className="text-xs text-muted sm:text-sm">{l}</p></div>)}</div>
         </section>
       )}
       {under.length > 0 && (

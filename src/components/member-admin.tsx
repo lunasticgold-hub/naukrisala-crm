@@ -23,7 +23,7 @@ function MemberForm({ member, bosses, onDone }: { member?: Member; bosses: Boss[
   const [boss, setBoss] = useState(member?.manager_id ?? '')
   const bossValue = allowed.some((b) => b.id === boss) ? boss : allowed.length === 1 ? allowed[0].id : ''
   useEffect(() => { if (r?.ok) onDone(r) }, [r])
-  const targets = [['calls', 'Calls', member?.daily_call_target ?? 40], ['connects', 'Connects', member?.daily_connect_target ?? 15], ['demos', 'Demos', member?.daily_demo_target ?? 3], ['tasks', 'Tasks', member?.daily_task_target ?? 10]] as const
+  const targets = [['calls', 'Calls', member ? member.daily_call_target : 40], ['connects', 'Connects', member ? member.daily_connect_target : 15], ['demos', 'Demos', member ? member.daily_demo_target : 3], ['tasks', 'Tasks', member ? member.daily_task_target : 10]] as const
   const badTarget = targets.map(([k]) => err(k)).find(Boolean)
 
   return (
@@ -31,7 +31,7 @@ function MemberForm({ member, bosses, onDone }: { member?: Member; bosses: Boss[
       {member && <input type="hidden" name="id" value={member.id} />}
       {r && !r.ok && !r.field && <p role="alert" className="rounded-lg bg-bad-bg p-3 text-sm font-medium text-bad">{r.message}</p>}
       <Field label="Full name" error={err('full_name')}><Input name="full_name" autoComplete="off" defaultValue={was('full_name', member?.full_name)} error={err('full_name')} /></Field>
-      <Field label="Login email" error={err('email')}><Input name="email" type="email" autoComplete="off" defaultValue={was('email', member?.email)} error={err('email')} /></Field>
+      <Field label="Email (optional)" hint="Needed for Forgot password by email. Leave blank and a private login ID is made for them." error={err('email')}><Input name="email" type="email" autoComplete="off" defaultValue={was('email', member && member.has_real_email ? member.email : '')} error={err('email')} /></Field>
       <Field label="Mobile (optional)" error={err('phone')}><Input name="phone" type="tel" inputMode="tel" autoComplete="off" placeholder="98765 43210" defaultValue={was('phone', member?.phone)} error={err('phone')} /></Field>
       <fieldset>
         <legend className="mb-1.5 text-sm font-medium">Role</legend>
@@ -52,9 +52,9 @@ function MemberForm({ member, bosses, onDone }: { member?: Member; bosses: Boss[
         </Field>
       )}
       <fieldset>
-        <legend className="mb-1.5 text-sm font-medium">Daily targets</legend>
+        <legend className="mb-1.5 text-sm font-medium">Daily targets (optional)</legend>
         <div className="grid grid-cols-4 gap-2">
-          {targets.map(([k, l, v]) => <label key={k} className="block min-w-0"><Input name={k} inputMode="numeric" defaultValue={was(k, v)} error={err(k)} /><span className="mt-1 block text-center text-xs text-muted">{l}</span></label>)}
+          {targets.map(([k, l, v]) => <label key={k} className="block min-w-0"><Input name={k} inputMode="numeric" placeholder="None" defaultValue={was(k, v)} error={err(k)} /><span className="mt-1 block text-center text-xs text-muted">{l}</span></label>)}
         </div>
         {badTarget && <p role="alert" className="shake mt-1.5 text-sm font-medium text-bad">{badTarget}</p>}
       </fieldset>

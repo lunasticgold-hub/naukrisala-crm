@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Back } from '@/components/back'
 import { AddMember, MemberActions } from '@/components/member-admin'
 import { Avatar, PageHead, Pill, RolePill, SamplePill } from '@/components/ui'
-import { lastSeen, showPhone } from '@/lib/format'
+import { lastSeen, showPhone, targetsText } from '@/lib/format'
 import { requireAdmin } from '@/lib/session'
 import { db } from '@/lib/supabase'
 import type { Member } from '@/lib/types'
@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
   const list = [...data].sort((a, b) => Number(b.is_active) - Number(a.is_active) || ORDER[a.role] - ORDER[b.role])
   const name = Object.fromEntries(data.map((u) => [u.id, u.full_name]))
   const status = (u: Member) => (!u.is_active ? <Pill>Deactivated</Pill> : u.last_seen_at ? <Pill tone="green">Active</Pill> : <Pill tone="amber">Not logged in yet</Pill>)
-  const targets = (u: Member) => (u.role === 'admin' ? '-' : <>{u.daily_call_target} calls, {u.daily_connect_target} connects<span className="block text-muted">{u.daily_demo_target} demos, {u.daily_task_target} tasks</span></>)
+  const targets = (u: Member) => (u.role === 'admin' ? '-' : targetsText(u))
   const who = (u: Member) => (
     <Link href={`/team/${u.id}`} className="flex min-h-11 min-w-0 items-center gap-3">
       <Avatar name={u.full_name} />
@@ -38,7 +38,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
             <dl className="mt-3 space-y-1 text-sm">
               {u.manager_id && <div className="flex gap-2"><dt className="text-muted">Reports to</dt><dd className="font-medium">{name[u.manager_id]}</dd></div>}
               {u.phone && <div className="flex gap-2"><dt className="text-muted">Mobile</dt><dd className="font-medium">{showPhone(u.phone)}</dd></div>}
-              {u.role !== 'admin' && <div className="flex gap-2"><dt className="text-muted">Daily targets</dt><dd className="font-medium">{u.daily_call_target} calls, {u.daily_connect_target} connects, {u.daily_demo_target} demos, {u.daily_task_target} tasks</dd></div>}
+              {u.role !== 'admin' && <div className="flex gap-2"><dt className="text-muted">Daily targets</dt><dd className="font-medium">{targetsText(u)}</dd></div>}
             </dl>
             <div className="mt-3 border-t border-line pt-3"><MemberActions member={u} bosses={data} isMe={u.id === me.id} /></div>
           </li>

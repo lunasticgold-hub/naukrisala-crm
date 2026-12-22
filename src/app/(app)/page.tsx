@@ -35,7 +35,7 @@ function CallerHome({ me, boss }: { me: Member; boss: { full_name: string; role:
       <section>
         <h2 className="mb-3 text-lg font-semibold">My daily targets</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {targets.map(([l, n]) => <div key={l} className="card p-4"><p className="text-sm text-muted">{l}</p><p className="mt-1 text-3xl font-bold tabular-nums">{n}</p></div>)}
+          {targets.map(([l, n]) => <div key={l} className="card p-4"><p className="text-sm text-muted">{l}</p><p className="mt-1 text-3xl font-bold tabular-nums">{n ?? '—'}</p></div>)}
         </div>
       </section>
       {boss && <section className="card flex items-center gap-3 p-4"><Avatar name={boss.full_name} /><div><p className="text-sm text-muted">You report to</p><p className="font-semibold">{boss.full_name}, {ROLE_LABEL[boss.role]}</p></div></section>}

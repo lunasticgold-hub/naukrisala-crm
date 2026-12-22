@@ -72,10 +72,10 @@ function Login({ name, email, password }: { name: string; email: string; passwor
     <li className="flex items-center gap-3 rounded-xl border border-line p-3">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{name}</p>
-        <p className="truncate text-sm text-muted">{email}</p>
+        <p className="break-all text-sm text-muted">{email.endsWith('@login.naukrisala-crm.in') ? 'Login ID: ' : ''}{email}</p>
         <p data-testid="temp-password" className="mt-1 select-all font-mono text-base font-semibold">{password}</p>
       </div>
-      <button type="button" className={button('secondary', 'sm')} onClick={async () => { await navigator.clipboard.writeText(password); setCopied(true) }}>
+      <button type="button" className={button('secondary', 'sm')} onClick={async () => { await navigator.clipboard.writeText(`Login: ${email}\nPassword: ${password}`); setCopied(true) }}>
         {copied ? <><Check size={18} /> Copied</> : <><Copy size={18} /> Copy</>}
       </button>
     </li>

@@ -14,7 +14,7 @@ export function LoginForm() {
   return (
     <form action={run} noValidate className="space-y-4">
       <General r={r} />
-      <Field label="Email" error={err('email')}><Input name="email" type="email" autoComplete="username" inputMode="email" defaultValue={was('email')} error={err('email')} /></Field>
+      <Field label="Email or login ID" error={err('email')}><Input name="email" type="email" autoComplete="username" inputMode="email" defaultValue={was('email')} error={err('email')} /></Field>
       <Field label="Password" error={err('password')}><PasswordInput name="password" autoComplete="current-password" error={err('password')} /></Field>
       <Submit busy="Logging in..." size="lg" className="w-full">Log in</Submit>
       <Link href="/forgot-password" className={button('ghost', 'sm') + ' w-full'}>Forgot password</Link>

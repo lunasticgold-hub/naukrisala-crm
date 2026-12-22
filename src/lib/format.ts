@@ -43,6 +43,13 @@ export function clock(hhmm: string) {
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
 }
 
+/** Daily targets: blank means no target. */
+export function targetsText(u: { daily_call_target: number | null; daily_connect_target: number | null; daily_demo_target: number | null; daily_task_target: number | null }) {
+  const parts = [[u.daily_call_target, 'calls'], [u.daily_connect_target, 'connects'], [u.daily_demo_target, 'demos'], [u.daily_task_target, 'tasks']]
+    .filter(([n]) => n !== null).map(([n, l]) => `${n} ${l}`)
+  return parts.length ? parts.join(', ') : 'No targets set'
+}
+
 export const showPhone = (p: string) => p.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2')
 
 /** Accepts 9876543210, 09876543210, 91…, +91… and returns +91XXXXXXXXXX, or null if it is not an Indian mobile. */

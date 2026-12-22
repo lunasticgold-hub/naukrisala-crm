@@ -15,6 +15,12 @@ const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const fail = (message: string, field?: string): Result => ({ ok: false, message, field })
 const done = (message: string): Result => ({ ok: true, message })
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** People added without an email log in with a private ID on this address. No mail is ever sent there. */
+const LOGIN_DOMAIN = '@login.naukrisala-crm.in'
+function loginId(name: string) {
+  const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '').slice(0, 24) || 'user'
+  return `${base}.${randomInt(1000, 10000)}${LOGIN_DOMAIN}`
+}
 
 /** Our own database rules carry plain-English messages (P0001, 42501). Anything else stays generic. */
 function dbError(e: { code?: string; message: string; hint?: string }): Result {
@@ -47,7 +53,7 @@ async function setThemeCookie(theme: string) {
 export async function login(_: Result, f: FormData): Promise<Result> {
   const email = text(f, 'email').toLowerCase()
   const password = String(f.get('password') ?? '')
-  if (!EMAIL.test(email)) return fail('Enter your full email address.', 'email')
+  if (!EMAIL.test(email)) return fail('Enter your email or login ID.', 'email')
   if (!password) return fail('Enter your password.', 'password')
   const client = await db()
   const { data, error } = await client.auth.signInWithPassword({ email, password })
@@ -131,19 +137,19 @@ export async function setTheme(theme: 'light' | 'dark') {
 
 function readMember(f: FormData) {
   const role = text(f, 'role') as Role
-  const num = (k: string) => Number(text(f, k) || NaN)
+  const num = (k: string) => (text(f, k) === '' ? null : Number(text(f, k)))
   const targets = { p_calls: num('calls'), p_connects: num('connects'), p_demos: num('demos'), p_tasks: num('tasks') }
   const email = text(f, 'email').toLowerCase()
   const phone = text(f, 'phone') ? parsePhone(text(f, 'phone')) : null
   let error: Result = null
   if (text(f, 'full_name').length < 2) error = fail('Enter their full name.', 'full_name')
-  else if (!EMAIL.test(email)) error = fail('Enter their full email address.', 'email')
+  else if (email && !EMAIL.test(email)) error = fail('Enter their full email address, or leave it blank.', 'email')
   else if (text(f, 'phone') && !phone) error = fail('Enter a 10-digit Indian mobile number.', 'phone')
   else if (!['admin', 'manager', 'caller'].includes(role)) error = fail('Choose a role.', 'role')
   else if (role !== 'admin' && !text(f, 'manager_id')) error = fail('Choose who they report to.', 'manager_id')
   else {
     const max = { p_calls: 500, p_connects: 500, p_demos: 100, p_tasks: 200 } as const
-    const off = Object.entries(targets).find(([k, v]) => !Number.isInteger(v) || v < 0 || v > max[k as keyof typeof max])
+    const off = Object.entries(targets).find(([k, v]) => v !== null && (!Number.isInteger(v) || v < 0 || v > max[k as keyof typeof max]))
     if (off) error = fail(`Enter a whole number from 0 to ${max[off[0] as keyof typeof max]}.`, off[0].slice(2))
   }
   return { error, email, fields: { p_full_name: text(f, 'full_name'), p_phone: phone, p_role: role, p_manager_id: role === 'admin' ? null : text(f, 'manager_id'), ...targets } }
@@ -151,10 +157,12 @@ function readMember(f: FormData) {
 
 export async function addMember(_: Result, f: FormData): Promise<Result> {
   await requireAdmin()
-  const { error: bad, email, fields } = readMember(f)
+  const { error: bad, email: given, fields } = readMember(f)
   if (bad) return bad
+  const email = given || loginId(fields.p_full_name)
   const password = tempPassword()
-  const { error } = await (await db()).rpc('admin_add_user', { p_email: email, p_password: password, ...fields })
+  const client = await db()
+  const { error } = await client.rpc('admin_add_user', { p_email: email, p_password: password, ...fields })
   if (error) return dbError(error)
   revalidatePath('/', 'layout')
   return { ok: true, message: `${fields.p_full_name} added.`, secret: { title: `${fields.p_full_name} is added`, logins: [{ name: fields.p_full_name, email, password }] } }
@@ -162,12 +170,17 @@ export async function addMember(_: Result, f: FormData): Promise<Result> {
 
 export async function editMember(_: Result, f: FormData): Promise<Result> {
   await requireAdmin()
-  const { error: bad, email, fields } = readMember(f)
+  const { error: bad, email: given, fields } = readMember(f)
   if (bad) return bad
-  const { error } = await (await db()).rpc('admin_update_user', { p_id: text(f, 'id'), p_email: email, ...fields })
+  const client = await db()
+  const id = text(f, 'id')
+  const { data: now } = await client.from('users').select('email').eq('id', id).maybeSingle()
+  if (!now) return fail('Team member not found.')
+  const email = given || (now.email.endsWith(LOGIN_DOMAIN) ? now.email : loginId(fields.p_full_name))
+  const { error } = await client.rpc('admin_update_user', { p_id: id, p_email: email, ...fields })
   if (error) return dbError(error)
   revalidatePath('/', 'layout')
-  return done('Changes saved.')
+  return done(given ? 'Changes saved.' : `Changes saved. Their login ID is ${email}`)
 }
 
 export async function setMemberActive(id: string, active: boolean): Promise<Result> {
