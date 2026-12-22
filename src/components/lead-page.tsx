@@ -17,7 +17,7 @@ type Me = { id: string; role: string; name: string }
 const TABS = ['Timeline', 'Calls', 'Tasks', 'Notes'] as const
 const ICON: Record<string, typeof Phone> = { call: PhoneCall, note: StickyNote, task: ClipboardList, whatsapp: MessageCircle, assigned: UserRound, stage: ArrowRightLeft, demo: CalendarPlus, created: ListPlus, import: ListPlus, edit: Pencil, payment: Check }
 
-export function LeadPage({ lead, calls, tasks, acts, people, templates, script, courses, me }: { lead: Lead; calls: Call[]; tasks: Task[]; acts: Activity[]; people: Person[]; templates: Template[]; script: string; courses: string[]; me: Me }) {
+export function LeadPage({ lead, calls, tasks, acts, people, directory, templates, script, courses, me }: { lead: Lead; calls: Call[]; tasks: Task[]; acts: Activity[]; people: Person[]; directory: { id: string; full_name: string; role: string }[]; templates: Template[]; script: string; courses: string[]; me: Me }) {
   const router = useRouter(); const toast = useToast(); const [busy, start] = useTransition()
   const [open, setOpen] = useState<'log' | 'wa' | 'stage' | 'task' | 'more' | 'edit' | 'assign' | null>(null)
   const [callStart, setCallStart] = useState<number | null>(null)
@@ -132,7 +132,7 @@ export function LeadPage({ lead, calls, tasks, acts, people, templates, script, 
       {open === 'log' && <Sheet title={callStart ? `Calling ${n}` : `Log outcome for ${n}`} onClose={() => setOpen(null)}><Disposition lead={lead} startedAt={callStart} saveLabel="Save" onCancel={() => setOpen(null)} onSaved={(r) => { toast(r); setOpen(null); router.refresh() }} /></Sheet>}
       {open === 'wa' && <WhatsAppSheet lead={lead} templates={templates} me={me.name} onClose={() => { setOpen(null); router.refresh() }} />}
       {open === 'stage' && <StageSheet lead={lead} onClose={() => { setOpen(null); router.refresh() }} />}
-      {open === 'task' && <AddTask people={team} leadId={lead.id} leadName={lead.full_name} meId={me.id} onClose={() => setOpen(null)} />}
+      {open === 'task' && <AddTask people={directory} leadId={lead.id} leadName={lead.full_name} meId={me.id} meRole={me.role} adminName={directory.find((p) => p.role === 'admin')?.full_name.split(' ')[0]} onClose={() => setOpen(null)} />}
       {open === 'assign' && (
         <Sheet title="Reassign lead" onClose={() => setOpen(null)}>
           <ul className="divide-y divide-line">{team.filter((p) => p.id !== lead.owner_id).map((p) => <li key={p.id}><button disabled={busy} onClick={() => start(async () => { const r = await assignLeads([lead.id], p.id); toast(r); setOpen(null); router.refresh() })} className="flex min-h-14 w-full items-center gap-3 text-left font-medium"><Avatar name={p.full_name} size={34} />{p.full_name}</button></li>)}</ul>

@@ -1,4 +1,4 @@
-import { ChevronRight, ClipboardList, Clock, FlaskConical, PhoneCall, UserCog } from 'lucide-react'
+import { ChevronRight, ClipboardList, Clock, FlaskConical, Globe, MessageCircle, PhoneCall, UserCog, Video } from 'lucide-react'
 import Link from 'next/link'
 import { ThemeButton } from '@/components/shell'
 import { button, PageHead } from '@/components/ui'
@@ -9,6 +9,9 @@ export const metadata = { title: 'Settings' }
 const ADMIN = [
   { href: '/settings/users', label: 'Team members', text: 'Add, edit or deactivate people. Set role, reporting and targets.', icon: UserCog },
   { href: '/settings/calling', label: 'Calling setup', text: 'Auto-assign, WhatsApp messages, caller script.', icon: PhoneCall },
+  { href: '/settings/whatsapp', label: 'WhatsApp', text: 'Connect WhatsApp alerts, choose what is sent, delivery log.', icon: MessageCircle },
+  { href: '/settings/website-leads', label: 'Website leads', text: 'Connect the website form and Google Sheet so leads arrive by themselves.', icon: Globe },
+  { href: '/settings/note-taker', label: 'Note taker', text: 'NaukriSala Notes: auto-join, pause, removed series, email settings.', icon: Video },
   { href: '/settings/working-hours', label: 'Working hours', text: 'Used for the first-call time limit on new leads.', icon: Clock },
   { href: '/settings/audit', label: 'Audit log', text: 'Who changed what, and when.', icon: ClipboardList },
   { href: '/settings/sample-data', label: 'Sample data', text: 'Add or clear test users and leads.', icon: FlaskConical },

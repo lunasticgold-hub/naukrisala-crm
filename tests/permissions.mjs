@@ -16,7 +16,7 @@ const auth = async (email) => { const { data, error } = await svc.auth.admin.cre
 const as = async (email) => { const c = createClient(URL_, ANON, opts); const { error } = await c.auth.signInWithPassword({ email, password: PW }); if (error) throw error; return c }
 const T = { p_phone: null, p_calls: 40, p_connects: 15, p_demos: 3, p_tasks: 10 }
 const ids = async (c) => ((await c.from('users').select('id')).data ?? []).map((r) => r.id).sort()
-const same = (a, b) => JSON.stringify(a) === JSON.stringify([...b].sort())
+const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort())
 
 const emailOf = {}
 const tag = Date.now(), mail = (x) => `${x}.${tag}@test.naukrisala.in`
@@ -129,13 +129,118 @@ r = await admin.rpc('lead_import', { p_rows: [{ full_name: 'Imp A', mobile: '987
 check('Import: 1 created, 2 duplicates, 1 invalid', r.data?.created === 1 && r.data.duplicates.length === 2 && r.data.invalid.length === 1, r)
 r = await c1.rpc('call_queue', { p_filter: 'all' }); check('Queue shows only my workable leads', !r.error && r.data.every((x) => x.owner_id === C1), r)
 
-console.log('\nTasks')
-r = await c1.rpc('task_create', { p: { title: 'Do thing', assignee_id: C2 } }); check('Caller cannot give tasks to others', Boolean(r.error), r)
-r = await m1.rpc('task_create', { p: { title: 'Prepare demo list', assignee_id: C1, proof_required: true } }); const T1 = r.data; check('Manager gives a task to own caller', !r.error, r)
+console.log('\nTasks: Admin review gate')
+const m2 = await as(mail('m2'))
+const vis = async (c, id) => (await c.from('tasks').select('id').eq('id', id)).data?.length === 1
+const notes = async (c) => ((await c.from('notifications').select('title')).data ?? []).map((x) => x.title)
+r = await c1.rpc('task_create', { p: { title: 'Self task', assignee_id: C1 } }); check('Self task is live at once', r.data?.live === true, r)
+r = await c1.rpc('task_create', { p: { title: 'Please share the batch sheet', assignee_id: M1 } }); const P1 = r.data?.id
+check('Caller → Manager task waits for review', r.data?.live === false, r)
+check('Manager cannot see the pending task', !(await vis(m1, P1)))
+check('Manager got no notification', !(await notes(m1)).some((t) => t.includes('batch sheet')))
+check('Caller sees own sent task', await vis(c1, P1))
+check('Admin sees it and was notified', (await vis(admin, P1)) && (await notes(admin)).some((t) => t.includes('batch sheet')))
+check('Pending task does not appear on any timeline for the assignee', ((await m1.from('activities').select('summary').eq('task_id', P1)).data ?? []).length === 0)
+r = await m1.rpc('task_review', { p_ids: [P1], p_action: 'approve' }); check('Manager cannot approve', Boolean(r.error), r)
+r = await c1.rpc('task_set_status', { p_id: P1, p_status: 'completed' }); check('Pending task cannot be worked on', /waiting for Admin review/.test(r.error?.message ?? ''), r)
+r = await admin.rpc('task_review', { p_ids: [P1], p_action: 'reject' }); check('Reject needs a reason', /reason/.test(r.error?.message ?? ''), r)
+r = await admin.rpc('task_review', { p_ids: [P1], p_action: 'approve' })
+check('Admin approves in one call → Manager now sees it', !r.error && (await vis(m1, P1)), r)
+check('Manager notified on approval', (await notes(m1)).some((t) => t.includes('batch sheet')))
+check('Caller told it was approved', (await notes(c1)).some((t) => t.startsWith('Approved')))
+r = await svc.from('audit_log').select('action').eq('entity_id', P1); check('History shows sent + approved', ['task_sent_for_review', 'task_approved'].every((x) => r.data?.some((y) => y.action === x)), r.data)
+r = await admin.rpc('task_create', { p: { title: 'Admin task', assignee_id: C3 } }); check('Admin → Caller is live instantly', r.data?.live === true && (await vis(c3, r.data.id)), r)
+r = await m1.rpc('task_create', { p: { title: 'Peer favour', assignee_id: M2 } }); const P2 = r.data?.id
+r = await admin.rpc('task_review', { p_ids: [P2], p_action: 'send_back', p_comment: 'Add a due date' }); check('Send back with comment', !r.error && !(await vis(m2, P2)), r)
+r = await m1.rpc('task_resubmit', { p_id: P2, p: { due_at: new Date(Date.now() + 864e5).toISOString() } }); check('Assigner edits and resends', !r.error, r)
+r = await admin.rpc('task_review', { p_ids: [P2], p_action: 'approve', p_patch: { assignee_id: C3, priority: 'high' } })
+check('Edit-and-approve changes the owner', !r.error && (await vis(c3, P2)) && !(await vis(m2, P2)), r)
+r = await c3.rpc('task_create', { p: { title: 'Bulk one', assignee_id: A } }); const B1 = r.data?.id
+r = await c3.rpc('task_create', { p: { title: 'Bulk two', assignee_id: M2 } }); const B2 = r.data?.id
+r = await admin.rpc('task_review', { p_ids: [B1, B2], p_action: 'approve' }); check('Bulk approve', r.data === 2, r)
+r = await m1.rpc('task_create', { p: { title: 'Prepare demo list', assignee_id: C1, proof_required: true } }); const T1 = r.data?.id
+r = await admin.rpc('task_review', { p_ids: [T1], p_action: 'approve' })
 r = await c1.rpc('task_set_status', { p_id: T1, p_status: 'completed', p_text: '' }); check('Proof needed before done', /proof/.test(r.error?.message), r)
 r = await c1.rpc('task_set_status', { p_id: T1, p_status: 'completed', p_text: 'sheet link' }); check('With proof it goes for review', !r.error && (await m1.from('tasks').select('status').eq('id', T1).single()).data.status === 'submitted', r)
-r = await m1.rpc('task_set_status', { p_id: T1, p_status: 'completed' }); check('Manager approves', !r.error && (await m1.from('tasks').select('status').eq('id', T1).single()).data.status === 'completed', r)
-check('Caller 3 cannot see that task', (await c3.from('tasks').select('id').eq('id', T1)).data?.length === 0)
+r = await m1.rpc('task_set_status', { p_id: T1, p_status: 'completed' }); check('Assigner approves proof', !r.error && (await m1.from('tasks').select('status').eq('id', T1).single()).data.status === 'completed', r)
+check('Caller 3 cannot see that task', !(await vis(c3, T1)))
+r = await c1.rpc('notifications_read'); check('Mark notifications read', !r.error && ((await c1.from('notifications').select('id').is('read_at', null)).data ?? []).length === 0, r)
+r = await c1.from('notifications').select('user_id'); check('Only own notifications visible', r.data?.every((x) => x.user_id === C1), r)
+
+console.log('\nWebsite webhook')
+r = await anon.rpc('webhook_lead', { p_token: 'nsk_wrong', p: { full_name: 'X', mobile: '9811100001' } }); check('Wrong key refused', Boolean(r.error), r)
+r = await m1.rpc('admin_new_webhook_token'); check('Only Admin makes a key', Boolean(r.error), r)
+const KEY = (await admin.rpc('admin_new_webhook_token')).data
+r = await anon.rpc('webhook_lead', { p_token: KEY, p: { full_name: 'Web Lead', mobile: '+91 98111 00001', course: 'AML & KYC', source: 'Counselling Form' } })
+check('Website lead created in New/Assigned', r.data?.status === 'created', r)
+r = await anon.rpc('webhook_lead', { p_token: KEY, p: { full_name: 'Web Lead', mobile: '9811100001' } }); check('Repeat enquiry is not a duplicate lead', r.data?.status === 'duplicate', r)
+check('Visitor still cannot read leads', ((await anon.from('leads').select('id')).data ?? []).length === 0)
+
+console.log('\nMeetings + note taker')
+{ const v = (await svc.from('app_settings').select('value').eq('key', 'note_taker').single()).data.value; await svc.from('app_settings').update({ value: { ...v, provider_connected: true } }).eq('key', 'note_taker') }
+r = await m1.rpc('meeting_create', { p: { title: 'Team daily', link: 'https://meet.google.com/abc-defg-hij', attendees: [C1], series_key: 'daily-8pm', emails: ['guest@example.com'] } }); const MT = r.data
+check('Manager adds a meeting with the note taker', !r.error, r)
+check('Attendee caller can open it', (await c1.from('meetings').select('id').eq('id', MT)).data?.length === 1)
+check('Non-attendee caller cannot open meeting or notes', (await c3.from('meetings').select('id').eq('id', MT)).data?.length === 0 && (await c3.from('meeting_notes').select('meeting_id').eq('meeting_id', MT)).data?.length === 0)
+check('Other manager cannot open it', (await m2.from('meetings').select('id').eq('id', MT)).data?.length === 0)
+r = await c1.rpc('meeting_remove_bot', { p_id: MT, p_scope: 'this' }); check('Caller cannot remove the note taker', Boolean(r.error), r)
+await svc.from('meetings').update({ bot_status: 'recording', status: 'recording' }).eq('id', MT)
+await svc.from('meeting_notes').update({ transcript: [{ speaker: 'Test m1', start: 3, text: 'Riya will call the batch list by Friday' }] }).eq('meeting_id', MT)
+r = await admin.rpc('meeting_remove_bot', { p_id: MT, p_scope: 'this', p_keep: true }); const mm = (await admin.from('meetings').select('bot_status,status,partial_at').eq('id', MT).single()).data
+check('Live remove, keep partial', r.data?.live === true && mm.bot_status === 'removed' && mm.status === 'processing' && mm.partial_at, { r, mm })
+r = await svc.from('meeting_bot_commands').select('command').eq('meeting_id', MT); check('Leave command queued for the bot', r.data?.some((x) => x.command === 'leave'), r)
+r = await m1.rpc('meeting_create', { p: { title: 'Team daily', link: 'https://meet.google.com/abc-defg-hij', series_key: 'daily-8pm', starts_at: new Date(Date.now() + 864e5).toISOString() } }); const MT2 = r.data
+check('Next occurrence still gets the note taker', (await admin.from('meetings').select('bot_status').eq('id', MT2).single()).data.bot_status === 'will_join')
+r = await admin.rpc('meeting_remove_bot', { p_id: MT2, p_scope: 'series', p_keep: true })
+r = await m1.rpc('meeting_create', { p: { title: 'Team daily', link: 'https://meet.google.com/abc-defg-hij', series_key: 'daily-8pm', starts_at: new Date(Date.now() + 2 * 864e5).toISOString() } })
+check('After series remove, new occurrences skip it', (await admin.from('meetings').select('bot_status').eq('id', r.data).single()).data.bot_status === 'removed')
+r = await admin.rpc('meeting_add_bot', { p_id: MT2, p_scope: 'series' }); check('Re-add brings it back', (await admin.from('meetings').select('bot_status').eq('id', MT2).single()).data.bot_status === 'will_join', r)
+r = await m1.rpc('task_create', { p: { title: 'Call batch list', assignee_id: C1, meeting_id: MT, source_quote: 'Riya will call the batch list by Friday', source_ts: 3 } })
+check('Meeting action item waits for review even from Manager→own caller', r.data?.live === false && !(await vis(c1, r.data.id)), r)
+r = await admin.rpc('task_create', { p: { title: 'Meeting item by admin', assignee_id: C1, meeting_id: MT } }); check('Even Admin meeting items need approval', r.data?.live === false, r)
+r = await m1.rpc('meeting_log_email', { p_id: MT, p_subject: 'x', p_recipients: [], p_content: {}, p_method: 'mail_app', p_status: 'opened' }); check('Manager cannot send notes by default', Boolean(r.error), r)
+r = await admin.rpc('meeting_log_email', { p_id: MT, p_subject: 'Meeting notes', p_recipients: [emailOf[C1]], p_content: { summary: true }, p_method: 'mail_app', p_status: 'opened' }); check('Admin send is logged', !r.error && (await c1.from('meeting_emails').select('id').eq('meeting_id', MT)).data?.length === 1, r)
+r = await admin.rpc('meeting_remove_bot', { p_id: MT2, p_scope: 'all' }); check('Pause all', (await svc.from('app_settings').select('value').eq('key', 'note_taker').single()).data.value.paused === true, r)
+r = await admin.rpc('note_taker_save', { p: { paused: false } }); check('Turn back on', !r.error, r)
+
+console.log('\nTeam visibility, daily updates, WhatsApp, removal')
+const wf = async (c) => ((await c.rpc('team_workflow')).data ?? []).map((x) => x.id)
+check('Caller sees only own row in workflow', same(await wf(c1), [C1]), await wf(c1))
+check('Manager sees own chain + other managers, not other callers', same(await wf(m1), [...(await ids(m1)), M2]) && !(await wf(m1)).includes(C3), await wf(m1))
+check('Admin workflow covers everyone', (await wf(admin)).length === 6)
+check('Manager still cannot read other manager\'s callers', (await m1.from('users').select('id').eq('id', C3)).data?.length === 0)
+r = await admin.rpc('admin_set_whatsapp', { p_id: A, p_number: '9811122233', p_opt_in: true }); check('Admin saves WhatsApp number', !r.error, r)
+r = await admin.rpc('admin_set_whatsapp', { p_id: C1, p_number: '98111 22234', p_opt_in: true })
+r = await c1.rpc('admin_set_whatsapp', { p_id: C1, p_number: '9811122299', p_opt_in: true }); check('Caller cannot set numbers', Boolean(r.error), r)
+r = await c1.rpc('daily_update_submit', { p: { done: '' } }); check('Done today is required', /what you did/.test(r.error?.message ?? ''), r)
+r = await c1.rpc('daily_update_submit', { p: { done: 'Called 30 leads, booked 2 demos', blocked: 'Need fee sheet' } }); check('Caller submits daily update', r.data?.first === true && typeof r.data.stats.calls === 'number', r)
+check('Admin notified in-app', (await notes(admin)).some((t) => t.includes('Daily update') && t.includes('c1')))
+r = await svc.from('whatsapp_messages').select('event_type,number,body').eq('event_type', 'daily_update'); check('Admin WhatsApp queued with numbers + summary', r.data?.length === 1 && r.data[0].number === '+919811122233' && /Calls \d+/.test(r.data[0].body), r.data)
+r = await c1.rpc('daily_update_submit', { p: { done: 'Called 31 leads' } }); check('Same-day edit is silent', r.data?.first === false && ((await svc.from('whatsapp_messages').select('id').eq('event_type', 'daily_update')).data ?? []).length === 1, r)
+check('Manager sees own caller\'s update', (await m1.from('daily_updates').select('id').eq('user_id', C1)).data?.length === 1)
+check('Other caller cannot see it', (await c3.from('daily_updates').select('id').eq('user_id', C1)).data?.length === 0)
+r = await admin.rpc('task_create', { p: { title: 'WA task', assignee_id: C1 } }); r = await svc.from('whatsapp_messages').select('body').eq('recipient_user_id', C1).eq('event_type', 'task')
+check('Admin-assigned task queues WhatsApp to assignee', r.data?.some((x) => x.body.includes('WA task')), r.data)
+r = await c1.rpc('task_create', { p: { title: 'Peer WA', assignee_id: M1 } }); r = await svc.from('whatsapp_messages').select('event_type,recipient_user_id').eq('event_type', 'review')
+check('Peer task: review WhatsApp goes to Admin only', r.data?.length >= 1 && r.data.every((x) => x.recipient_user_id === A), r.data)
+r = await c1.rpc('wa_claim'); check('Employees cannot touch the WhatsApp queue', Boolean(r.error), r)
+check('Only Admin reads the delivery log', ((await c1.from('whatsapp_messages').select('id')).data ?? []).length === 0 && ((await admin.from('whatsapp_messages').select('id')).data ?? []).length > 0)
+r = await svc.rpc('wa_claim', { p_limit: 50 }); const first = r.data?.[0]
+check('Dispatcher can claim', Array.isArray(r.data), r)
+if (first) { await svc.rpc('wa_report', { p_id: first.id, p_ok: false, p_error: 'boom' }); check('Failed send goes to retry', (await svc.from('whatsapp_messages').select('status').eq('id', first.id).single()).data.status === 'retry') }
+r = await admin.rpc('admin_removal_check', { p_id: A }); check('Removal check flags self', r.data?.is_self === true, r)
+r = await admin.rpc('admin_remove_user', { p_id: A, p_new_owner: M1, p_confirm: 'Test Admin' }); check('Admin cannot remove himself', /yourself/.test(r.error?.message ?? ''), r)
+r = await m1.rpc('admin_remove_user', { p_id: C2, p_new_owner: M1, p_confirm: 'Test x' }); check('Manager cannot remove anyone', Boolean(r.error), r)
+await admin.rpc('lead_assign', { p_ids: [L2], p_owner: C2 })
+r = await admin.rpc('admin_removal_check', { p_id: C2 }); check('Pre-check counts open leads', r.data?.open_leads >= 1, r)
+r = await admin.rpc('admin_remove_user', { p_id: C2, p_new_owner: C1, p_confirm: 'wrong' }); check('Wrong name is refused', /exactly/.test(r.error?.message ?? ''), r)
+const c2name = (await svc.from('users').select('full_name').eq('id', C2).single()).data.full_name
+r = await admin.rpc('admin_remove_user', { p_id: C2, p_new_owner: C1, p_confirm: c2name.toLowerCase() }); check('Remove with reassignment', !r.error && r.data.leads >= 1, r)
+check('Leads moved to new owner', (await admin.from('leads').select('owner_id').eq('id', L2).single()).data.owner_id === C1)
+r = await svc.from('users').select('full_name,is_active,removed_at').eq('id', C2).single(); check('History kept as "(removed)"', r.data.full_name.endsWith('(removed)') && !r.data.is_active && r.data.removed_at, r.data)
+let blocked = false; try { await as(mail('c2')) } catch { blocked = true }; check('Removed person cannot log in', blocked)
+check('Removed person gone from pickers', !((await c1.rpc('team_directory')).data ?? []).some((x) => x.id === C2))
+r = await svc.from('audit_log').select('changes').eq('action', 'user_removed').eq('entity_id', C2); check('Removal audit-logged with reassignment', r.data?.[0]?.changes?.work_moved_to === 'Test c1 new', r.data)
 
 console.log(`\n${n - failed} of ${n} passed`)
 process.exit(failed ? 1 : 0)

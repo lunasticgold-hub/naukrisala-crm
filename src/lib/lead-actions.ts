@@ -75,7 +75,31 @@ export async function createTask(p: Record<string, string | boolean>): Promise<R
   if (!String(p.title ?? '').trim()) return { ok: false, message: 'Write what needs to be done.', field: 'title' }
   const { data, error } = await (await db()).rpc('task_create', { p })
   if (error) return err(error)
-  refresh(p.lead_id ? String(p.lead_id) : undefined); return ok('Task added.', { id: data as string })
+  const d = data as { id: string; live: boolean }
+  refresh(p.lead_id ? String(p.lead_id) : undefined)
+  return ok(d.live ? 'Task assigned and live.' : 'Sent for Admin review.', { id: d.id, data: d })
+}
+export async function reviewTasks(ids: string[], action: 'approve' | 'send_back' | 'reject', comment?: string, patch?: Record<string, string>): Promise<R> {
+  const { data, error } = await (await db()).rpc('task_review', { p_ids: ids, p_action: action, p_comment: comment ?? null, p_patch: patch ?? null })
+  if (error) return err(error)
+  refresh(); const n = data as number
+  return ok(action === 'approve' ? (n === 1 ? 'Approved. Task is live.' : `${n} tasks approved and live.`) : action === 'send_back' ? 'Sent back with your comment.' : 'Rejected.')
+}
+export async function resubmitTask(id: string, p: Record<string, string>): Promise<R> {
+  const { error } = await (await db()).rpc('task_resubmit', { p_id: id, p })
+  if (error) return err(error)
+  refresh(); return ok('Sent for Admin review again.')
+}
+export async function markRead(ids?: number[]): Promise<R> {
+  const { error } = await (await db()).rpc('notifications_read', { p_ids: ids ?? null })
+  if (error) return err(error)
+  refresh(); return ok('Marked as read.')
+}
+export async function newWebhookKey(): Promise<R> {
+  await requireAdmin()
+  const { data, error } = await (await db()).rpc('admin_new_webhook_token')
+  if (error) return err(error)
+  return ok('New key made. Copy it now: it is shown only once.', { data })
 }
 export async function setTaskStatus(id: string, status: TaskStatus, text?: string): Promise<R> {
   const { error } = await (await db()).rpc('task_set_status', { p_id: id, p_status: status, p_text: text ?? null })

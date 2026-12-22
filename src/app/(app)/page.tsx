@@ -23,6 +23,7 @@ export default async function Home() {
       <PageHead title={`${hello}, ${me.full_name.split(' ')[0]}`} sub={longDate()}>
         {hours && <Pill tone={isOpen(hours) ? 'green' : 'grey'}><Clock size={13} /> {isOpen(hours) ? `Working till ${clock(hours.end)}` : `Closed now (${clock(hours.start)} to ${clock(hours.end)})`}</Pill>}
       </PageHead>
+      <MyDay me={me} />
       {me.role === 'caller' ? <CallerHome me={me} boss={boss} /> : <TeamHome me={me} team={team} />}
     </>
   )
@@ -98,5 +99,43 @@ function TeamHome({ me, team }: { me: Member; team: Member[] }) {
         </section>
       </div>
     </div>
+  )
+}
+
+async function MyDay({ me }: { me: Member }) {
+  const c = await db()
+  const end = new Date(); end.setUTCHours(18, 29, 59, 999); if (end < new Date()) end.setUTCDate(end.getUTCDate() + 1)
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)
+  const [{ data: tasks }, { data: queue }, pend, ups, ppl, mineUp] = await Promise.all([
+    c.from('tasks').select('id, due_at').eq('assignee_id', me.id).in('approval_status', ['not_required', 'approved']).in('status', ['todo', 'in_progress', 'blocked']).lte('due_at', end.toISOString()),
+    c.rpc('call_queue', { p_filter: 'all' }).select('id, next_follow_up_at'),
+    me.role === 'admin' ? c.from('tasks').select('submitted_at').eq('approval_status', 'pending').order('submitted_at').limit(500) : Promise.resolve({ data: null }),
+    me.role === 'admin' ? c.from('daily_updates').select('user_id').eq('day', today) : Promise.resolve({ data: null }),
+    me.role === 'admin' ? c.from('users').select('id, full_name').eq('is_active', true).eq('is_sample', false).neq('role', 'admin') : Promise.resolve({ data: null }),
+    me.role !== 'admin' ? c.from('daily_updates').select('id').eq('user_id', me.id).eq('day', today).maybeSingle() : Promise.resolve({ data: null }),
+  ])
+  const inIds = new Set((ups.data ?? []).map((u) => u.user_id))
+  const missing = (ppl.data ?? []).filter((p) => !inIds.has(p.id))
+  const after9 = new Date(Date.now() + 330 * 60000).getUTCHours() >= 21
+  const late = (tasks ?? []).filter((t) => t.due_at && new Date(t.due_at) < new Date()).length
+  const q = (queue ?? []) as { next_follow_up_at: string | null }[]
+  const follow = q.filter((l) => l.next_follow_up_at).length
+  const p = pend.data ?? []
+  const old = p.length > 0 && Date.now() - new Date(p[0].submitted_at).getTime() > 864e5
+  return (
+    <>
+    {me.role === 'admin' && after9 && missing.length > 0 && <Link href="/updates" className="mb-4 block rounded-lg bg-warn-bg p-3 text-sm text-warn"><b>Daily updates missing:</b> {missing.map((m) => m.full_name).join(', ')}</Link>}
+    {me.role !== 'admin' && !mineUp.data && <Link href="/updates" className="mb-4 flex min-h-12 items-center justify-between rounded-lg bg-tint px-4 text-sm font-semibold text-blue-text">Send today’s daily update <ChevronRight size={18} /></Link>}
+    <section aria-label="My day" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {me.role === 'admin' && (
+        <Link href="/tasks/review" className={`card col-span-2 flex items-center gap-3 p-4 lg:col-span-1 ${old ? 'border-bad' : p.length ? 'border-violet-400' : ''}`}>
+          <span className="min-w-0 flex-1"><span className="block text-sm text-muted">Waiting for your review</span><span className={`block text-3xl font-bold tabular-nums ${old ? 'text-bad' : ''}`}>{p.length}</span>
+            {old && <span className="block text-xs font-semibold text-bad">Oldest is over 24 hours</span>}</span><ChevronRight className="text-muted" />
+        </Link>
+      )}
+      <Link href="/tasks" className="card p-4"><span className="block text-sm text-muted">My tasks due today</span><span className="block text-3xl font-bold tabular-nums">{(tasks ?? []).length}</span>{late > 0 && <span className="text-xs font-semibold text-bad">{late} overdue</span>}</Link>
+      <Link href="/call" className="card p-4"><span className="block text-sm text-muted">Leads to call</span><span className="block text-3xl font-bold tabular-nums">{q.length}</span>{follow > 0 && <span className="text-xs font-semibold text-warn">{follow} follow-ups due</span>}</Link>
+    </section>
+    </>
   )
 }

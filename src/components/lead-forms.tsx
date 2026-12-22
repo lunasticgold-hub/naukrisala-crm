@@ -199,33 +199,57 @@ export function NoteBox({ leadId }: { leadId: string }) {
     </form>
   )
 }
-export function AddTask({ people, leadId, leadName, meId, onClose }: { people: Person[]; leadId?: string; leadName?: string; meId: string; onClose: () => void }) {
+export function AddTask({ people, leadId, leadName, meetingId, meId, meRole, adminName, onClose }: { people: Person[]; leadId?: string; leadName?: string; meetingId?: string; meId: string; meRole?: string; adminName?: string; onClose: () => void }) {
   const [r, setR] = useState<Result>(null); const [busy, start] = useTransition(); const toast = useToast(); const router = useRouter()
-  const [due, setDue] = useState(() => { const d = chipTime('tom11'); return d.slice(0, 11) + '18:00' })
+  const KEY = 'crm-task-draft'
+  const draft = useRef<Record<string, string>>({})
+  useEffect(() => { try { draft.current = JSON.parse(localStorage.getItem(KEY) || '{}') } catch {} }, [])
+  const [due, setDue] = useState(() => chipTime('2h').slice(0, 11) + '18:00')
+  const [who, setWho] = useState(meId); const [q, setQ] = useState(''); const [picking, setPicking] = useState(false)
+  const role = meRole ?? people.find((p) => p.id === meId)?.role
+  const review = Boolean(meetingId) || (role !== 'admin' && who !== meId)
+  const chosen = people.find((p) => p.id === who)
+  const found = people.filter((p) => !q || p.full_name.toLowerCase().includes(q.toLowerCase()))
+  const roleName = (x: string) => (x === 'admin' ? 'Admin' : x === 'manager' ? 'Manager' : 'Caller')
+  const save = (f: FormData) => {
+    const p = { title: String(f.get('title')), description: String(f.get('description') ?? ''), type: String(f.get('type')), assignee_id: who, priority: String(f.get('priority')), due_at: istToIso(due), proof_required: f.get('proof') === 'on', lead_id: leadId ?? '', meeting_id: meetingId ?? '', source_quote: String(f.get('quote') ?? ''), source_ts: String(f.get('ts') ?? '') }
+    if (!navigator.onLine) { try { localStorage.setItem(KEY, JSON.stringify({ title: p.title, description: p.description })) } catch {}; setR({ ok: false, message: 'You are offline. Your task is saved as a draft on this phone. Send it again when online.' }); return }
+    start(async () => { const res = await createTask(p); setR(res); if (res?.ok) { try { localStorage.removeItem(KEY) } catch {}; toast(res); onClose(); router.refresh() } })
+  }
   return (
-    <Sheet title={leadName ? `Task for ${leadName.replace('[Sample] ', '')}` : 'Add task'} onClose={onClose}>
-      <form className="space-y-4" onSubmit={(e) => {
-        e.preventDefault(); const f = new FormData(e.currentTarget)
-        const p = { title: String(f.get('title')), description: String(f.get('description') ?? ''), type: String(f.get('type')), assignee_id: String(f.get('assignee_id')), priority: String(f.get('priority')), due_at: istToIso(due), proof_required: f.get('proof') === 'on', lead_id: leadId ?? '' }
-        start(async () => { const res = await createTask(p); setR(res); if (res?.ok) { toast(res); onClose(); router.refresh() } })
-      }}>
-        <Field label="What needs to be done?"><Input name="title" autoFocus error={r?.field === 'title' ? r.message : undefined} /></Field><Err r={r} f="title" />
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Give to"><Select name="assignee_id" defaultValue={meId}>{people.map((p) => <option key={p.id} value={p.id}>{p.id === meId ? 'Me' : p.full_name}</option>)}</Select></Field>
-          <Field label="Type"><Select name="type" defaultValue={leadId ? 'Call Follow-up' : 'Other'}>{TASK_TYPES.map((t) => <option key={t}>{t}</option>)}</Select></Field>
+    <Sheet title={meetingId ? 'Add action item' : leadName ? `Task for ${leadName.replace('[Sample] ', '')}` : 'Assign a task'} onClose={onClose}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(new FormData(e.currentTarget)) }} onChange={(e) => { const f = new FormData(e.currentTarget); try { localStorage.setItem(KEY, JSON.stringify({ title: f.get('title'), description: f.get('description') })) } catch {} }}>
+        <Field label="What needs to be done?"><Input name="title" data-focus defaultValue={draft.current.title} error={r?.field === 'title' ? r.message : undefined} /></Field><Err r={r} f="title" />
+        <div>
+          <p className="mb-1.5 text-sm font-medium">Give to</p>
+          {!picking ? (
+            <button type="button" onClick={() => setPicking(true)} className={inputClass + ' flex items-center justify-between text-left'}>
+              <span className="truncate font-medium">{who === meId ? 'Me' : chosen?.full_name}<span className="ml-2 text-sm font-normal text-muted">{chosen && roleName(chosen.role)}</span></span><span className="text-sm text-blue-text">Change</span>
+            </button>
+          ) : (
+            <div className="rounded-xl border border-line p-2">
+              <input value={q} onChange={(e) => setQ(e.target.value)} autoFocus placeholder="Search name" aria-label="Search team member" className={inputClass} />
+              <ul className="mt-2 max-h-52 overflow-y-auto">{found.map((p) => (
+                <li key={p.id}><button type="button" onClick={() => { setWho(p.id); setPicking(false); setQ('') }} className={`flex min-h-12 w-full items-center justify-between rounded-lg px-3 text-left ${p.id === who ? 'bg-tint' : 'hover:bg-tint/60'}`}>
+                  <span className="font-medium">{p.id === meId ? `Me (${p.full_name})` : p.full_name}</span><span className="text-xs text-muted">{roleName(p.role)}</span></button></li>))}</ul>
+            </div>
+          )}
+          <Err r={r} f="assignee_id" />
         </div>
-        <Err r={r} f="assignee_id" />
         <fieldset><legend className="mb-1.5 text-sm font-medium">Due</legend>
           <div className="mb-2 flex flex-wrap gap-2">{[['Today 6 PM', chipTime('2h').slice(0, 11) + '18:00'], ['Tomorrow 11 AM', chipTime('tom11')], ['+3 days', chipTime('3d')]].map(([l, v]) => <button key={l} type="button" onClick={() => setDue(v)} className={`min-h-11 rounded-full border px-3 text-sm font-medium ${due === v ? 'border-blue bg-tint text-blue-text' : 'border-line'}`}>{l}</button>)}</div>
           <input type="datetime-local" aria-label="Due date and time" value={due} onChange={(e) => setDue(e.target.value)} className={inputClass} />
         </fieldset>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Priority"><Select name="priority" defaultValue="normal"><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></Select></Field>
-          <label className="flex items-end gap-2 pb-3 text-sm font-medium"><input type="checkbox" name="proof" className="size-5" /> Proof needed</label>
+          <Field label="Type"><Select name="type" defaultValue={leadId ? 'Call Follow-up' : 'Other'}>{TASK_TYPES.map((t) => <option key={t}>{t}</option>)}</Select></Field>
         </div>
-        <Field label="Details (optional)"><textarea name="description" rows={2} className={inputClass + ' h-auto py-2'} /></Field>
+        {meetingId && <div className="grid grid-cols-[1fr_96px] gap-3"><Field label="Exact quote from the meeting"><Input name="quote" /></Field><Field label="At (seconds)"><Input name="ts" inputMode="numeric" /></Field></div>}
+        <label className="flex min-h-11 items-center gap-2 text-sm font-medium"><input type="checkbox" name="proof" className="size-5" /> Proof of work needed</label>
+        <Field label="Details (optional)"><textarea name="description" rows={2} defaultValue={draft.current.description} className={inputClass + ' h-auto py-2'} /></Field>
+        {review && <p className="rounded-lg bg-violet-100 p-3 text-sm font-medium text-violet-900 dark:bg-violet-950 dark:text-violet-100">This task will go to {adminName ?? 'the Admin'} for review. It goes live after approval.</p>}
         <Err r={r} />
-        <button disabled={busy} className={button() + ' w-full'}>{busy ? 'Saving...' : 'Add task'}</button>
+        <button disabled={busy} className={button() + ' w-full'}>{busy ? 'Saving...' : review ? 'Send for Review' : 'Assign Task'}</button>
       </form>
     </Sheet>
   )

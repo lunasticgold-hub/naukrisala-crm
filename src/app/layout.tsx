@@ -13,7 +13,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const dark = (await cookies()).get('crm_theme')?.value === 'dark'
   return (
     <html lang="en-IN" className={dark ? 'dark' : undefined}>
-      <body>{children}</body>
+      <body>{children}<script dangerouslySetInnerHTML={{ __html: "if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))" }} /></body>
     </html>
   )
 }

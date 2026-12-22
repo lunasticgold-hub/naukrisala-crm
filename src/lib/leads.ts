@@ -14,7 +14,25 @@ export type Task = {
   id: string; title: string; description: string | null; type: string; lead_id: string | null; call_id: string | null; assignee_id: string; assigner_id: string | null
   priority: 'urgent' | 'high' | 'normal' | 'low'; due_at: string | null; status: TaskStatus; proof_required: boolean; proof: string | null; block_reason: string | null
   review_comment: string | null; is_auto: boolean; completed_at: string | null; created_at: string
+  approval_status: Approval; approved_by: string | null; approved_at: string | null; admin_comment: string | null
+  source_type: 'manual' | 'meeting' | 'call' | 'system'; source_meeting_id: string | null; source_quote: string | null; source_ts: number | null
+  needs_confirmation: boolean; submitted_at: string; parent_id: string | null
 }
+export type Approval = 'not_required' | 'pending' | 'approved' | 'sent_back' | 'rejected'
+export const isLive = (t: Pick<Task, 'approval_status'>) => t.approval_status === 'not_required' || t.approval_status === 'approved'
+/** Task status colours, same everywhere. Always shown with text, never colour alone. */
+export const TASK_STATE: Record<string, { label: string; cls: string }> = {
+  pending: { label: 'Waiting for Admin review', cls: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200' },
+  sent_back: { label: 'Sent back', cls: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200' },
+  rejected: { label: 'Not approved', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300' },
+  todo: { label: 'To do', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200' },
+  in_progress: { label: 'In progress', cls: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' },
+  blocked: { label: 'Blocked', cls: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200' },
+  submitted: { label: 'Proof sent', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200' },
+  completed: { label: 'Done', cls: 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200' },
+  cancelled: { label: 'Cancelled', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300' },
+}
+export const taskState = (t: Pick<Task, 'approval_status' | 'status'>) => TASK_STATE[isLive(t) ? t.status : t.approval_status]
 export type Activity = { id: number; lead_id: string | null; task_id: string | null; actor_id: string | null; actor_name: string; kind: string; summary: string; meta: Record<string, unknown>; created_at: string }
 export type Template = { key: string; name: string; body: string }
 

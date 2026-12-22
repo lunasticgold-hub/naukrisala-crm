@@ -12,7 +12,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const c = await db()
   const { data: lead } = await c.from('leads').select('*').eq('id', id).maybeSingle<Lead>()
   if (!lead) notFound()
-  const [{ data: calls }, { data: tasks }, { data: acts }, { data: people }, { data: templates }, { data: script }, { data: courses }] = await Promise.all([
+  const [{ data: calls }, { data: tasks }, { data: acts }, { data: people }, { data: templates }, { data: script }, { data: courses }, { data: directory }] = await Promise.all([
     c.from('calls').select('*').eq('lead_id', id).order('created_at', { ascending: false }).returns<Call[]>(),
     c.from('tasks').select('*').eq('lead_id', id).order('due_at', { ascending: true }).returns<Task[]>(),
     c.from('activities').select('*').eq('lead_id', id).order('id', { ascending: false }).limit(300).returns<Activity[]>(),
@@ -20,7 +20,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     c.from('templates').select('key, name, body').order('sort').returns<Template[]>(),
     c.from('app_settings').select('value').eq('key', 'caller_script').maybeSingle(),
     c.from('courses').select('name').order('sort'),
+    c.rpc('team_directory'),
   ])
-  return <LeadPage lead={lead} calls={calls ?? []} tasks={tasks ?? []} acts={acts ?? []} people={people ?? []} templates={templates ?? []}
+  return <LeadPage lead={lead} calls={calls ?? []} tasks={tasks ?? []} acts={acts ?? []} people={people ?? []} templates={templates ?? []} directory={(directory ?? []) as { id: string; full_name: string; role: string }[]}
     script={String(script?.value ?? '')} courses={(courses ?? []).map((x) => x.name)} me={{ id: me.id, role: me.role, name: me.full_name }} />
 }

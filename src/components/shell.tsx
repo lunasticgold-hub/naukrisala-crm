@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell, ChartColumn, House, ListChecks, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Phone, Plus, Search, Settings, Sun, Users, Contact, type LucideIcon } from 'lucide-react'
+import { Bell, ChartColumn, ClipboardCheck, ClipboardPen, House, Video, ListChecks, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Phone, Plus, Search, Settings, Sun, Users, Contact, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -10,20 +10,24 @@ import { Sheet, ToastProvider } from './client'
 import { Avatar, button, Logo, RolePill } from './ui'
 
 type Person = { id: string; full_name: string; email: string; role: Role }
-type Item = { href: string; label: string; icon: LucideIcon }
+type Item = { href: string; label: string; icon: LucideIcon; roles?: Role[] }
 const NAV: Item[] = [
   { href: '/', label: 'Home', icon: House },
   { href: '/call', label: 'Call queue', icon: Phone },
   { href: '/leads', label: 'Leads', icon: Contact },
   { href: '/tasks', label: 'Tasks', icon: ListChecks },
-  { href: '/team', label: 'Team', icon: Users },
-  { href: '/reports', label: 'Reports', icon: ChartColumn },
+  { href: '/tasks/review', label: 'Review queue', icon: ClipboardCheck, roles: ['admin'] },
+  { href: '/updates', label: 'Daily update', icon: ClipboardPen },
+  { href: '/meetings', label: 'Meetings', icon: Video },
+  { href: '/team', label: 'Team', icon: Users, roles: ['admin', 'manager'] },
+  { href: '/reports', label: 'Reports', icon: ChartColumn, roles: ['admin', 'manager'] },
   { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/settings', label: 'Settings', icon: Settings },
 ]
-const isOn = (path: string, href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'))
+const isOn = (path: string, href: string) => (href === '/' ? path === '/' : href === '/tasks' ? path === '/tasks' : path === href || path.startsWith(href + '/'))
+const Badge = ({ n, tone = 'bg-bad' }: { n: number; tone?: string }) => (n > 0 ? <span className={`ml-auto min-w-5 rounded-full px-1.5 text-center text-xs font-bold leading-5 text-white ${tone}`}>{n > 99 ? '99+' : n}</span> : null)
 
-export function Shell({ me, people, collapsed: start, children }: { me: Person; people: Person[]; collapsed: boolean; children: ReactNode }) {
+export function Shell({ me, people, collapsed: start, unread = 0, pending = 0, children }: { me: Person; people: Person[]; collapsed: boolean; unread?: number; pending?: number; children: ReactNode }) {
   const path = usePathname()
   const [collapsed, setCollapsed] = useState(start)
   const [searching, setSearching] = useState(false)
@@ -57,10 +61,11 @@ export function Shell({ me, people, collapsed: start, children }: { me: Person; 
             {!collapsed && <button onClick={toggle} aria-label="Make sidebar smaller" title="Make sidebar smaller" className="hidden size-11 items-center justify-center rounded-lg text-muted hover:bg-tint lg:flex"><PanelLeftClose size={20} strokeWidth={1.8} /></button>}
           </div>
           <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-2 py-2">
-            {NAV.map(({ href, label: text, icon: Icon }) => (
+            {NAV.filter((n) => !n.roles || n.roles.includes(me.role)).map(({ href, label: text, icon: Icon }) => (
               <Link key={href} href={href} title={text} aria-current={isOn(path, href) ? 'page' : undefined}
                 className={`flex h-11 items-center gap-3 rounded-[10px] text-[15px] font-medium ${collapsed ? 'justify-center' : 'justify-center lg:justify-start lg:px-3'} ${isOn(path, href) ? 'bg-tint text-blue-text' : 'text-ink/80 hover:bg-tint/60'}`}>
-                <Icon size={20} strokeWidth={1.8} /><span className={label}>{text}</span>
+                <span className="relative"><Icon size={20} strokeWidth={1.8} />{collapsed && (href === '/tasks/review' ? pending : href === '/notifications' ? unread : 0) > 0 && <span className="absolute -right-1 -top-1 size-2.5 rounded-full bg-bad" />}</span><span className={label}>{text}</span>
+                {!collapsed && <span className="hidden lg:contents">{href === '/tasks/review' ? <Badge n={pending} tone="bg-violet-600" /> : href === '/notifications' ? <Badge n={unread} /> : null}</span>}
                 <span className={`sr-only ${collapsed ? "" : "lg:hidden"}`}>{text}</span>
               </Link>
             ))}
@@ -81,22 +86,23 @@ export function Shell({ me, people, collapsed: start, children }: { me: Person; 
             <button onClick={() => setSearching(true)} aria-label="Search" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-tint sm:hidden"><Search size={20} strokeWidth={1.8} /></button>
             {me.role === 'admin' && path !== '/team' && path !== '/settings/users' && <Link href="/settings/users?add=1" className={button('primary', 'sm') + ' max-sm:hidden sm:ml-3'}><Plus size={18} /> Add member</Link>}
             <span className="max-sm:hidden"><ThemeButton /></span>
-            <Link href="/notifications" aria-label="Notifications" title="Notifications" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-tint"><Bell size={20} strokeWidth={1.8} /></Link>
+            <Link href="/notifications" aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'} title="Notifications" className="relative flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-tint"><Bell size={20} strokeWidth={1.8} />{unread > 0 && <span className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-bad px-1 text-center text-[10px] font-bold leading-4 text-white">{unread > 9 ? '9+' : unread}</span>}</Link>
             <form action="/auth/signout" method="post" className="max-sm:hidden"><button aria-label="Log out" title="Log out" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-tint"><LogOut size={20} strokeWidth={1.8} /></button></form>
           </header>
           <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pb-10 sm:pt-7">{children}</main>
         </div>
       </div>
-      <BottomNav path={path} />
-      {searching && <Palette people={people} onClose={() => setSearching(false)} />}
+      <BottomNav path={path} pending={pending} />
+      {searching && <Palette people={people} role={me.role} onClose={() => setSearching(false)} />}
     </ToastProvider>
   )
 }
 
-function BottomNav({ path }: { path: string }) {
-  const more = ['/more', '/team', '/reports', '/notifications', '/settings'].some((h) => isOn(path, h))
-  const tab = (href: string, text: string, Icon: LucideIcon, on: boolean) => (
-    <Link href={href} aria-current={on ? 'page' : undefined} className={`flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium ${on ? 'text-blue-text' : 'text-muted'}`}><Icon size={22} strokeWidth={1.8} />{text}</Link>
+function BottomNav({ path, pending }: { path: string; pending: number }) {
+  const more = ['/more', '/team', '/reports', '/notifications', '/settings', '/meetings', '/updates'].some((h) => isOn(path, h))
+  const tab = (href: string, text: string, Icon: LucideIcon, on: boolean, n = 0) => (
+    <Link href={href} aria-current={on ? 'page' : undefined} aria-label={n ? `${text}, ${n} waiting for review` : undefined} className={`relative flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium ${on ? 'text-blue-text' : 'text-muted'}`}><Icon size={22} strokeWidth={1.8} />{text}
+      {n > 0 && <span className="absolute left-1/2 top-2 ml-2 min-w-4 rounded-full bg-violet-600 px-1 text-center text-[10px] font-bold leading-4 text-white">{n > 9 ? '9+' : n}</span>}</Link>
   )
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden">
@@ -105,7 +111,7 @@ function BottomNav({ path }: { path: string }) {
       <Link href="/call" aria-current={isOn(path, '/call') ? 'page' : undefined} className="flex h-16 flex-1 flex-col items-center justify-end gap-1 pb-2.5 text-xs font-semibold text-blue-text">
         <span className="-mt-6 flex size-12 items-center justify-center rounded-full bg-blue text-on-blue ring-4 ring-surface"><Phone size={22} strokeWidth={2} /></span>Call
       </Link>
-      {tab('/tasks', 'Tasks', ListChecks, isOn(path, '/tasks'))}
+      {tab(pending ? '/tasks/review' : '/tasks', 'Tasks', ListChecks, path.startsWith('/tasks'), pending)}
       {tab('/more', 'More', Menu, more)}
     </nav>
   )
@@ -125,7 +131,7 @@ export function ThemeButton({ wide = false }: { wide?: boolean }) {
   )
 }
 
-function Palette({ people, onClose }: { people: Person[]; onClose: () => void }) {
+function Palette({ people, role, onClose }: { people: Person[]; role: Role; onClose: () => void }) {
   const router = useRouter()
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
@@ -135,7 +141,7 @@ function Palette({ people, onClose }: { people: Person[]; onClose: () => void })
     const has = (...t: string[]) => t.some((x) => x.toLowerCase().includes(s))
     return [
       ...people.filter((p) => has(p.full_name, p.email)).slice(0, 8).map((p) => ({ href: `/team/${p.id}`, label: p.full_name, icon: <Avatar name={p.full_name} size={32} />, tail: <RolePill role={p.role} /> })),
-      ...NAV.filter((n) => has(n.label)).map((n) => ({ href: n.href, label: n.label, icon: <span className="flex size-8 items-center justify-center text-muted"><n.icon size={20} strokeWidth={1.8} /></span>, tail: null })),
+      ...NAV.filter((n) => (!n.roles || n.roles.includes(role)) && has(n.label)).map((n) => ({ href: n.href, label: n.label, icon: <span className="flex size-8 items-center justify-center text-muted"><n.icon size={20} strokeWidth={1.8} /></span>, tail: null })),
     ]
   }, [q, people])
   const open = (href: string) => { onClose(); router.push(href) }

@@ -1,5 +1,5 @@
 import { showLogin } from '@/lib/format'
-import { Bell, ChartColumn, ChevronRight, LogOut, Settings, UserCog, Users } from 'lucide-react'
+import { Bell, ChartColumn, ChevronRight, ClipboardCheck, ClipboardPen, LogOut, Settings, UserCog, Users, Video } from 'lucide-react'
 import Link from 'next/link'
 import { Avatar, RolePill } from '@/components/ui'
 import { getMe } from '@/lib/session'
@@ -8,9 +8,12 @@ export const metadata = { title: 'More' }
 export default async function Page() {
   const me = await getMe()
   const items = [
-    { href: '/team', label: 'Team', icon: Users },
+    ...(me.role === 'admin' ? [{ href: '/tasks/review', label: 'Review queue', icon: ClipboardCheck }] : []),
+    { href: '/updates', label: 'Daily update', icon: ClipboardPen },
+    { href: '/meetings', label: 'Meetings', icon: Video },
+    ...(me.role !== 'caller' ? [{ href: '/team', label: 'Team', icon: Users }] : []),
     ...(me.role === 'admin' ? [{ href: '/settings/users', label: 'Manage team members', icon: UserCog }] : []),
-    { href: '/reports', label: 'Reports', icon: ChartColumn },
+    ...(me.role !== 'caller' ? [{ href: '/reports', label: 'Reports', icon: ChartColumn }] : []),
     { href: '/notifications', label: 'Notifications', icon: Bell },
     { href: '/settings', label: 'Settings', icon: Settings },
   ]

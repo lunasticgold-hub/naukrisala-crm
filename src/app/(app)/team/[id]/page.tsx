@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { AuditList, type AuditRow } from '@/components/audit-list'
 import { MemberActions } from '@/components/member-admin'
+import { PersonExtras } from '@/components/person-extras'
 import { Avatar, button, Pill, RolePill, SamplePill } from '@/components/ui'
 import { dateTime, lastSeen, showPhone, showLogin } from '@/lib/format'
 import { getMe } from '@/lib/session'
@@ -17,10 +18,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
   const me = await getMe()
   const client = await db()
-  const [{ data }, { data: history }, { data: boss }] = await Promise.all([
+  const [{ data }, { data: history }, { data: boss }, { data: wf }, { data: updates }, { data: tasks }, { data: meets }] = await Promise.all([
     client.from('users').select('*').order('full_name').returns<Member[]>(),
     client.from('audit_log').select('*').eq('entity_type', 'user').eq('entity_id', id).order('id', { ascending: false }).limit(20).returns<AuditRow[]>(),
     client.rpc('my_manager').maybeSingle<{ full_name: string }>(),
+    client.rpc('team_workflow'),
+    client.from('daily_updates').select('*').eq('user_id', id).order('day', { ascending: false }).limit(14),
+    client.from('tasks').select('id, title, due_at, status, approval_status, lead_id').eq('assignee_id', id).in('status', ['todo', 'in_progress', 'blocked', 'submitted']).order('due_at').limit(30),
+    client.from('meeting_attendees').select('meeting_id, meetings(id, title, starts_at)').eq('user_id', id).limit(20),
   ])
   const all = data ?? []
   const u = all.find((x) => x.id === id)
@@ -31,7 +36,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   return (
     <div className="space-y-5">
-      <Link href="/team" className="-ml-2 inline-flex h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-blue-text"><ChevronLeft size={18} /> Team</Link>
+      <Link href={me.role === 'caller' ? '/' : '/team'} className="-ml-2 inline-flex h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-blue-text"><ChevronLeft size={18} /> {me.role === 'caller' ? 'Home' : 'Team'}</Link>
       <section className="card p-5">
         <div className="flex flex-wrap items-start gap-4">
           <Avatar name={u.full_name} size={60} />
@@ -54,6 +59,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         )}
         {me.role === 'admin' && <div className="mt-4 border-t border-line pt-4"><MemberActions member={u} bosses={all} isMe={u.id === me.id} /></div>}
       </section>
+      <PersonExtras u={{ id: u.id, full_name: u.full_name, role: u.role, is_active: u.is_active, whatsapp_number: (u as Member & { whatsapp_number?: string | null }).whatsapp_number ?? null }}
+        today={((wf ?? []) as { id: string }[]).find((x) => x.id === id) as never} updates={updates ?? []} tasks={tasks ?? []}
+        meetings={((meets ?? []) as unknown as { meetings: { id: string; title: string; starts_at: string } | null }[]).map((x) => x.meetings).filter(Boolean) as { id: string; title: string; starts_at: string }[]}
+        me={{ id: me.id, role: me.role }} rows={all.filter((x) => x.is_active).map((x) => ({ id: x.id, full_name: x.full_name, role: x.role, is_active: x.is_active }))} />
       {u.role !== 'admin' && (
         <section>
           <h2 className="mb-3 text-lg font-semibold">Daily targets</h2>
