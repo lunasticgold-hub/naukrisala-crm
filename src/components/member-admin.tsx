@@ -5,7 +5,7 @@ import { useEffect, useState, useTransition } from 'react'
 import { addMember, editMember, resetMemberPassword, setMemberActive } from '@/lib/actions'
 import { ROLE_LABEL, type Member, type Result, type Role } from '@/lib/types'
 import { useForm } from '@/lib/use-form'
-import { SecretSheet, Sheet, Submit, useToast } from './client'
+import { PasswordInput, SecretSheet, Sheet, Submit, useToast } from './client'
 import { button, Field, Input, inputClass } from './ui'
 
 type Boss = Pick<Member, 'id' | 'full_name' | 'role' | 'is_active'>
@@ -33,6 +33,11 @@ function MemberForm({ member, bosses, onDone }: { member?: Member; bosses: Boss[
       <Field label="Full name" error={err('full_name')}><Input name="full_name" autoComplete="off" defaultValue={was('full_name', member?.full_name)} error={err('full_name')} /></Field>
       <Field label="Email (optional)" hint="Needed for Forgot password by email. Leave blank and a private login ID is made for them." error={err('email')}><Input name="email" type="email" autoComplete="off" defaultValue={was('email', member && member.has_real_email ? member.email : '')} error={err('email')} /></Field>
       <Field label="Mobile (optional)" error={err('phone')}><Input name="phone" type="tel" inputMode="tel" autoComplete="off" placeholder="98765 43210" defaultValue={was('phone', member?.phone)} error={err('phone')} /></Field>
+      {!member && (
+        <Field label="Password (optional)" hint="Set their password yourself, or leave blank for an automatic one they change at first login." error={err('new_password')}>
+          <PasswordInput name="new_password" autoComplete="new-password" error={err('new_password')} />
+        </Field>
+      )}
       <fieldset>
         <legend className="mb-1.5 text-sm font-medium">Role</legend>
         <input type="hidden" name="role" value={role} />
@@ -101,7 +106,18 @@ export function MemberActions({ member, bosses, isMe, compact = false }: { membe
       {!isMe && (member.is_active ? icon('Deactivate', UserX, () => setOpen('active'), true) : icon('Reactivate', UserCheck, () => run(() => setMemberActive(member.id, true))))}
       {open === 'edit' && <Sheet title={`Edit ${member.full_name}`} onClose={() => setOpen(undefined)}><MemberForm member={member} bosses={bosses} onDone={(r) => { setOpen(undefined); toast(r) }} /></Sheet>}
       {open === 'reset' && (
-        <Confirm title={`Reset ${first}'s password?`} text="Their current password stops working. You will get a temporary one to share with them." label="Reset password" busy={busy} onYes={() => run(() => resetMemberPassword(member.id))} onNo={() => setOpen(undefined)} />
+        <Sheet title={`Reset ${first}'s password`} onClose={() => setOpen(undefined)} locked={busy}>
+          <form onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get('new_password') ?? ''); run(() => resetMemberPassword(member.id, v)) }} className="space-y-4">
+            <p>Their current password stops working straight away.</p>
+            <Field label="New password (optional)" hint="Type one yourself, or leave blank for an automatic one they change at first login.">
+              <PasswordInput name="new_password" autoComplete="new-password" />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" disabled={busy} onClick={() => setOpen(undefined)} className={button('secondary')}>Cancel</button>
+              <button disabled={busy} className={button()}>{busy ? 'Please wait...' : 'Reset password'}</button>
+            </div>
+          </form>
+        </Sheet>
       )}
       {open === 'active' && (
         <Confirm danger title={`Deactivate ${member.full_name}?`} text="They lose access straight away. All their history stays, and you can reactivate them any time." label="Deactivate" busy={busy} onYes={() => run(() => setMemberActive(member.id, false))} onNo={() => setOpen(undefined)} />

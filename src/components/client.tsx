@@ -61,7 +61,7 @@ export function SecretSheet({ secret, onClose }: { secret: NonNullable<NonNullab
       <ul className="space-y-3">
         {secret.logins.map((l) => <Login key={l.email} {...l} />)}
       </ul>
-      <p className="mt-4 text-sm text-muted">They will choose their own password when they first log in.</p>
+      <p className="mt-4 text-sm text-muted">{secret.keep ? 'This is the password you chose. They can change it later in Settings.' : 'They will choose their own password when they first log in.'}</p>
       <button type="button" onClick={onClose} className={button('primary') + ' mt-5 w-full'}>Done, I have copied it</button>
     </Sheet>
   )

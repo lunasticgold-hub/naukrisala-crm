@@ -36,6 +36,15 @@ function tempPassword() {
   return `${part()}-${part()}-${part()}`
 }
 
+/** Optional password typed by the Admin for someone else. Blank = make one automatically. */
+function chosenPassword(f: FormData): { password?: string; error: Result } {
+  const p = String(f.get('new_password') ?? '')
+  if (!p) return { error: null }
+  if (p.length < 8) return { error: fail('Use at least 8 characters.', 'new_password') }
+  if (!/[a-z]/i.test(p) || !/\d/.test(p)) return { error: fail('Use at least one letter and one number.', 'new_password') }
+  return { password: p, error: null }
+}
+
 function checkPassword(f: FormData): Result {
   const p = String(f.get('password') ?? '')
   if (p.length < 8) return fail('Use at least 8 characters.', 'password')
@@ -159,13 +168,16 @@ export async function addMember(_: Result, f: FormData): Promise<Result> {
   await requireAdmin()
   const { error: bad, email: given, fields } = readMember(f)
   if (bad) return bad
+  const chosen = chosenPassword(f)
+  if (chosen.error) return chosen.error
   const email = given || loginId(fields.p_full_name)
-  const password = tempPassword()
+  const password = chosen.password ?? tempPassword()
   const client = await db()
-  const { error } = await client.rpc('admin_add_user', { p_email: email, p_password: password, ...fields })
+  const { data: id, error } = await client.rpc('admin_add_user', { p_email: email, p_password: password, ...fields })
   if (error) return dbError(error)
+  if (chosen.password) await client.rpc('admin_set_must_change', { p_id: id, p_must: false })
   revalidatePath('/', 'layout')
-  return { ok: true, message: `${fields.p_full_name} added.`, secret: { title: `${fields.p_full_name} is added`, logins: [{ name: fields.p_full_name, email, password }] } }
+  return { ok: true, message: `${fields.p_full_name} added.`, secret: { title: `${fields.p_full_name} is added`, keep: Boolean(chosen.password), logins: [{ name: fields.p_full_name, email, password }] } }
 }
 
 export async function editMember(_: Result, f: FormData): Promise<Result> {
@@ -191,15 +203,20 @@ export async function setMemberActive(id: string, active: boolean): Promise<Resu
   return done(active ? 'Login switched on.' : 'Login switched off. Their history is kept.')
 }
 
-export async function resetMemberPassword(id: string): Promise<Result> {
+export async function resetMemberPassword(id: string, typed = ''): Promise<Result> {
   await requireAdmin()
   const client = await db()
-  const password = tempPassword()
+  const f = new FormData()
+  f.set('new_password', typed)
+  const chosen = chosenPassword(f)
+  if (chosen.error) return chosen.error
+  const password = chosen.password ?? tempPassword()
   const { error } = await client.rpc('admin_reset_password', { p_id: id, p_password: password })
   if (error) return dbError(error)
+  if (chosen.password) await client.rpc('admin_set_must_change', { p_id: id, p_must: false })
   const { data: m } = await client.from('users').select('full_name, email').eq('id', id).single()
   revalidatePath('/', 'layout')
-  return { ok: true, message: 'New password ready.', secret: { title: 'New temporary password', logins: [{ name: m?.full_name ?? '', email: m?.email ?? '', password }] } }
+  return { ok: true, message: 'New password ready.', secret: { title: chosen.password ? 'New password set' : 'New temporary password', keep: Boolean(chosen.password), logins: [{ name: m?.full_name ?? '', email: m?.email ?? '', password }] } }
 }
 
 /* ---------- admin: settings ---------- */

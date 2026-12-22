@@ -5,7 +5,6 @@ import './globals.css'
 export const metadata: Metadata = {
   title: { default: 'NaukriSala CRM', template: '%s | NaukriSala CRM' },
   description: 'Leads, calls and team tasks in one place.',
-  icons: { apple: '/icon-192.png' },
   appleWebApp: { capable: true, title: 'NaukriSala' },
 }
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#3252A4' }

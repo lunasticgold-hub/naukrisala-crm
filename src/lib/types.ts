@@ -24,4 +24,4 @@ export type Member = {
 export type WorkingHours = { start: string; end: string; days: number[] }
 
 /** What every form action returns. `secret` is a temporary password, shown once. */
-export type Result = { ok: boolean; message: string; field?: string; secret?: { title: string; logins: { name: string; email: string; password: string }[] } } | null
+export type Result = { ok: boolean; message: string; field?: string; secret?: { title: string; keep?: boolean; logins: { name: string; email: string; password: string }[] } } | null
