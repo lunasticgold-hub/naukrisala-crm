@@ -1,0 +1,40 @@
+import { ChevronRight, ClipboardList, Clock, FlaskConical, UserCog } from 'lucide-react'
+import Link from 'next/link'
+import { ThemeButton } from '@/components/shell'
+import { button, PageHead } from '@/components/ui'
+import { ProfileForm } from '@/components/settings-forms'
+import { getMe } from '@/lib/session'
+
+export const metadata = { title: 'Settings' }
+const ADMIN = [
+  { href: '/settings/users', label: 'Team members', text: 'Add, edit or deactivate people. Set role, reporting and targets.', icon: UserCog },
+  { href: '/settings/working-hours', label: 'Working hours', text: 'Used for the first-call time limit on new leads.', icon: Clock },
+  { href: '/settings/audit', label: 'Audit log', text: 'Who changed what, and when.', icon: ClipboardList },
+  { href: '/settings/sample-data', label: 'Sample data', text: 'Add or clear test users.', icon: FlaskConical },
+]
+
+export default async function Page() {
+  const me = await getMe()
+  return (
+    <>
+      <PageHead title="Settings" />
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        {me.role === 'admin' && (
+          <section>
+            <h2 className="mb-3 text-lg font-semibold">Admin panel</h2>
+            <ul className="card divide-y divide-line">
+              {ADMIN.map(({ href, label, text, icon: Icon }) => (
+                <li key={href}><Link href={href} className="flex items-center gap-3 p-4 hover:bg-tint/60"><Icon size={20} strokeWidth={1.8} className="shrink-0 text-blue-text" /><span className="flex-1"><span className="block font-semibold">{label}</span><span className="block text-sm text-muted">{text}</span></span><ChevronRight size={18} className="shrink-0 text-muted" /></Link></li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <section>
+          <h2 className="mb-3 text-lg font-semibold">My profile</h2>
+          <div className="card p-5"><ProfileForm me={me} /></div>
+          <div className="mt-4 flex flex-wrap gap-2"><Link href="/change-password" className={button('secondary', 'sm')}>Change password</Link><ThemeButton wide /></div>
+        </section>
+      </div>
+    </>
+  )
+}
