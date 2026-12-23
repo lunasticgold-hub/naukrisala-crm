@@ -8,7 +8,8 @@ import { dueState, shortWhen, ago, type Lead, type Template } from '@/lib/leads'
 import { showPhone } from '@/lib/format'
 import { useToast } from './client'
 import { DueText, PriorityTag, StagePill } from './lead-bits'
-import { Disposition, Script, WhatsAppSheet } from './lead-forms'
+import { Disposition, Script } from './lead-forms'
+import { WaReply } from './wa-reply'
 import { Avatar, button, Empty } from './ui'
 
 const FILTERS = [['all', 'All'], ['follow', 'Follow-ups'], ['new', 'New'], ['retry', 'Retry']] as const
@@ -103,7 +104,7 @@ export function CallQueue({ queue, templates, script, lastNote, me, todayCalls, 
           </section>
         </>
       )}
-      {wa && lead && <WhatsAppSheet lead={lead} templates={templates} me={me.name} onClose={() => setWa(false)} />}
+      {wa && lead && <WaReply key={lead.id} lead={lead} templates={templates} me={me} onClose={() => setWa(false)} />}
     </div>
   )
 }
@@ -112,7 +113,7 @@ function Actions({ onCall, onWa }: { onCall: () => void; onWa: () => void }) {
   return (
     <div className="grid grid-cols-[2fr_1fr] gap-2">
       <button onClick={onCall} className={button('primary') + ' h-14 !bg-[#1F9D55] text-lg !text-white'}><Phone size={22} /> Call</button>
-      <button onClick={onWa} className={button('secondary') + ' h-14'}><MessageCircle size={22} className="text-[#25D366]" /> WhatsApp</button>
+      <button onClick={onWa} aria-label="Prepare WhatsApp reply" title="Prepare WhatsApp reply" className={button('secondary') + ' h-14'}><MessageCircle size={22} className="text-[#25D366]" /> WhatsApp</button>
     </div>
   )
 }

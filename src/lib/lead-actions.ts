@@ -52,10 +52,11 @@ export async function addNote(id: string, text: string): Promise<R> {
   if (error) return err(error)
   refresh(id); return ok('Note added.')
 }
-export async function logWhatsapp(id: string, template: string): Promise<R> {
-  const { error } = await (await db()).rpc('lead_whatsapp', { p_id: id, p_template: template })
+/** Records that a WhatsApp draft was opened, or that a person confirms they sent it. Never receives the message text. */
+export async function waDraftEvent(lead: string, draft: string, event: 'opened' | 'sent', template: string): Promise<R> {
+  const { error } = await (await db()).rpc('wa_draft_event', { p_lead: lead, p_draft: draft, p_event: event, p_template: template || null })
   if (error) return err(error)
-  refresh(id); return ok('WhatsApp logged.')
+  refresh(lead); return ok(event === 'sent' ? 'Recorded: Sent · staff confirmed.' : 'Draft opened.')
 }
 export async function logCall(p: { lead: string; outcome: Outcome; duration: number; note: string; next: string; stage?: Stage; reason?: string; demo?: string }): Promise<R> {
   const { data, error } = await (await db()).rpc('call_log', {

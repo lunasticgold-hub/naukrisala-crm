@@ -1,11 +1,11 @@
 'use client'
 
-import { CheckCircle2, MessageCircle, ScrollText } from 'lucide-react'
+import { CheckCircle2, ScrollText } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
-import { addNote, createTask, findMobile, logCall, logWhatsapp, setStage } from '@/lib/lead-actions'
-import { chipTime, COMMENT_NEEDED, fillTemplate, istToIso, LOST_REASONS, OUTCOMES, SOURCES, STAGES, TASK_TYPES, waLink, type Lead, type Outcome, type Stage, type Template } from '@/lib/leads'
+import { addNote, createTask, findMobile, logCall, setStage } from '@/lib/lead-actions'
+import { chipTime, COMMENT_NEEDED, fillTemplate, istToIso, LOST_REASONS, OUTCOMES, SOURCES, STAGES, TASK_TYPES, type Lead, type Outcome, type Stage, type Template } from '@/lib/leads'
 import type { Result } from '@/lib/types'
 import { createLeadOnce } from '@/lib/free-actions'
 import { enqueue, offline } from '@/lib/outbox'
@@ -83,23 +83,6 @@ export function AddLead({ courses, people, canAssign, onClose }: { courses: stri
   )
 }
 
-/* ---------------- WhatsApp ---------------- */
-export function WhatsAppSheet({ lead, templates, me, onClose }: { lead: Lead; templates: Template[]; me: string; onClose: () => void }) {
-  const [key, setKey] = useState(templates[0]?.key ?? '')
-  const t = templates.find((x) => x.key === key)
-  const [text, setText] = useState(t ? fillTemplate(t.body, lead, me) : '')
-  const toast = useToast()
-  return (
-    <Sheet title={`WhatsApp ${lead.full_name.replace('[Sample] ', '').split(' ')[0]}`} onClose={onClose}>
-      <div className="mb-3 flex flex-wrap gap-2">
-        {templates.map((x) => <button key={x.key} type="button" onClick={() => { setKey(x.key); setText(fillTemplate(x.body, lead, me)) }} className={`min-h-11 rounded-full border px-3 text-sm font-medium ${x.key === key ? 'border-blue bg-blue text-on-blue' : 'border-line'}`}>{x.name}</button>)}
-      </div>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} aria-label="Message" className={inputClass + ' h-auto py-2'} />
-      <a href={waLink(lead.whatsapp ?? lead.mobile, text)} target="_blank" rel="noreferrer" onClick={() => { void logWhatsapp(lead.id, key).then(toast); onClose() }}
-        className={button('primary') + ' mt-4 w-full !bg-[#25D366] !text-[#0b3d1f]'}><MessageCircle size={20} /> Open WhatsApp</a>
-    </Sheet>
-  )
-}
 
 /* ---------------- Caller script ---------------- */
 export function Script({ text, lead, me, brain = [] }: { text: string; lead?: Lead; me: string; brain?: { id: string; title: string }[] }) {

@@ -10,7 +10,8 @@ import { dateTime, showPhone } from '@/lib/format'
 import { Sheet, useToast } from './client'
 import { DueText, PriorityTag, StagePill } from './lead-bits'
 import { CallComment } from './comment-box'
-import { AddTask, Disposition, NoteBox, Script, StageSheet, WhatsAppSheet } from './lead-forms'
+import { AddTask, Disposition, NoteBox, Script, StageSheet } from './lead-forms'
+import { WaReply } from './wa-reply'
 import { useBrain } from './brain-chat'
 import { WaChat } from './wa-inbox'
 import { DeleteSheet } from './trash-ui'
@@ -21,7 +22,7 @@ type Me = { id: string; role: string; name: string }
 const TABS = ['Timeline', 'Calls', 'WhatsApp', 'Tasks', 'Notes'] as const
 const ICON: Record<string, typeof Phone> = { call: PhoneCall, note: StickyNote, task: ClipboardList, whatsapp: MessageCircle, assigned: UserRound, stage: ArrowRightLeft, demo: CalendarPlus, created: ListPlus, import: ListPlus, edit: Pencil, payment: Check }
 
-export function LeadPage({ lead, calls, tasks, acts, people, directory, templates, script, courses, me }: { lead: Lead; calls: Call[]; tasks: Task[]; acts: Activity[]; people: Person[]; directory: { id: string; full_name: string; role: string }[]; templates: Template[]; script: string; courses: string[]; me: Me }) {
+export function LeadPage({ lead, calls, tasks, acts, people, directory, templates, script, courses, me, chat }: { chat: boolean; lead: Lead; calls: Call[]; tasks: Task[]; acts: Activity[]; people: Person[]; directory: { id: string; full_name: string; role: string }[]; templates: Template[]; script: string; courses: string[]; me: Me }) {
   const router = useRouter(); const toast = useToast(); const [busy, start] = useTransition()
   const [del, setDel] = useState(false)
   const [open, setOpen] = useState<'log' | 'wa' | 'stage' | 'task' | 'more' | 'edit' | 'assign' | null>(null)
@@ -61,9 +62,9 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
             </div>
           </div>
         </div>
-        <div className="fixed inset-x-0 bottom-16 z-20 grid grid-cols-4 gap-1.5 border-t border-line bg-surface p-2 pb-2 sm:static sm:mt-4 sm:flex sm:flex-wrap sm:border-0 sm:p-0">
+        <div className="fixed inset-x-0 bottom-16 z-20 grid grid-cols-4 max-sm:[&>button]:!gap-1.5 max-sm:[&>button]:!px-1 [&_svg]:shrink-0 gap-1.5 border-t border-line bg-surface p-2 pb-2 sm:static sm:mt-4 sm:flex sm:flex-wrap sm:border-0 sm:p-0">
           <button onClick={call} className={button('primary') + ' !bg-[#1F9D55] !text-white'}><Phone size={20} /> Call</button>
-          <button onClick={() => setOpen('wa')} className={button('secondary')}><MessageCircle size={20} className="text-[#25D366]" /> <span className="max-sm:sr-only">WhatsApp</span><span className="sm:hidden">WA</span></button>
+          <button onClick={() => setOpen('wa')} aria-label="Prepare WhatsApp reply" title="Prepare WhatsApp reply" className={button('secondary')}><MessageCircle size={20} className="text-[#25D366]" /> <span className="max-sm:hidden">Prepare WhatsApp reply</span><span className="sm:hidden">Reply</span></button>
           <button onClick={() => { setCallStart(null); setOpen('log') }} className={button('secondary')}><ClipboardList size={20} /> Log</button>
           <button onClick={() => setOpen('task')} className={button('secondary')}><ListPlus size={20} /> Task</button>
           <button onClick={() => setOpen('more')} className={button('secondary') + ' max-sm:hidden'}><MoreHorizontal size={20} /> More</button>
@@ -85,7 +86,7 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
 
         <section className="min-w-0">
           <div role="tablist" className="scrollbar-none mb-3 flex gap-1 overflow-x-auto rounded-xl bg-line/50 p-1">
-            {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-10 flex-1 shrink-0 whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${tab === t ? 'bg-surface shadow-card' : 'text-muted'}`}>{t}{t === 'Calls' ? ` ${calls.length}` : t === 'Tasks' ? ` ${tasks.filter((x) => !['completed', 'cancelled'].includes(x.status)).length}` : ''}</button>)}
+            {TABS.filter((t) => t !== 'WhatsApp' || chat).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-10 flex-1 shrink-0 whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${tab === t ? 'bg-surface shadow-card' : 'text-muted'}`}>{t}{t === 'Calls' ? ` ${calls.length}` : t === 'Tasks' ? ` ${tasks.filter((x) => !['completed', 'cancelled'].includes(x.status)).length}` : ''}</button>)}
           </div>
           {tab === 'Timeline' && (
             <>
@@ -138,7 +139,7 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
       </div>
 
       {open === 'log' && <Sheet title={callStart ? `Calling ${n}` : `Log outcome for ${n}`} onClose={() => setOpen(null)}><Disposition lead={lead} startedAt={callStart} saveLabel="Save" onCancel={() => setOpen(null)} onSaved={(r) => { toast(r); setOpen(null); router.refresh() }} /></Sheet>}
-      {open === 'wa' && <WhatsAppSheet lead={lead} templates={templates} me={me.name} onClose={() => { setOpen(null); router.refresh() }} />}
+      {open === 'wa' && <WaReply lead={lead} templates={templates} me={me} onEdit={() => setOpen('edit')} onClose={() => { setOpen(null); router.refresh() }} />}
       {open === 'stage' && <StageSheet lead={lead} onClose={() => { setOpen(null); router.refresh() }} />}
       {open === 'task' && <AddTask people={directory} leadId={lead.id} leadName={lead.full_name} meId={me.id} meRole={me.role} adminName={directory.find((p) => p.role === 'admin')?.full_name.split(' ')[0]} onClose={() => setOpen(null)} />}
       {open === 'assign' && (

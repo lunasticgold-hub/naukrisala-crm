@@ -88,7 +88,6 @@ export function fillTemplate(body: string, lead: Pick<Lead, 'full_name' | 'cours
   return body.replaceAll('{name}', lead.full_name.replace('[Sample] ', '').split(' ')[0]).replaceAll('{caller}', caller.split(' ')[0])
     .replaceAll('{course}', lead.course && lead.course !== 'Not sure yet' ? lead.course : 'NaukriSala').replaceAll('{date}', date).replaceAll('{time}', time)
 }
-export const waLink = (mobile: string, text: string) => `https://wa.me/${mobile.replace('+', '')}?text=${encodeURIComponent(text)}`
 
 /** Follow-up state for colour: overdue red, today amber, later muted. */
 export function dueState(iso: string | null): 'overdue' | 'today' | 'later' | null {
