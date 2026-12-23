@@ -81,6 +81,39 @@ export async function login(_: Result, f: FormData): Promise<Result> {
   redirect('/')
 }
 
+/** Anyone may create an account. It has no access until Admin adds the person to a department. */
+export async function signup(_: Result, f: FormData): Promise<Result> {
+  if (text(f, 'website')) return fail('Could not create the account. Please try again.')     // hidden field: only bots fill it
+  if (text(f, 'full_name').length < 2) return fail('Enter your full name.', 'full_name')
+  if (!text(f, 'email')) return fail('Choose a username, or enter your email.', 'email')
+  if (text(f, 'phone') && !parsePhone(text(f, 'phone'))) return fail('Enter a 10-digit Indian mobile number.', 'phone')
+  const bad = checkPassword(f)
+  if (bad) return bad
+  const client = await db(), password = String(f.get('password'))
+  const { data: email, error } = await client.rpc('signup', { p_name: text(f, 'full_name'), p_login: text(f, 'email'), p_password: password, p_phone: text(f, 'phone'), p_about: text(f, 'about') })
+  if (error) return dbError(error)
+  const { error: e } = await client.auth.signInWithPassword({ email, password })
+  redirect(e ? '/login' : '/welcome')
+}
+export async function setSignupOpen(open: boolean): Promise<Result> {
+  await requireAdmin()
+  const { error } = await (await db()).rpc('admin_signup_open', { p_open: open })
+  if (error) return dbError(error)
+  revalidatePath('/', 'layout'); return done(open ? 'Anyone can create an account.' : 'New accounts are closed.')
+}
+export async function approveSignup(id: string, department: string, manager: string): Promise<Result> {
+  await requireAdmin()
+  const { error } = await (await db()).rpc('admin_signup_approve', { p_id: id, p_department: department, p_manager: manager })
+  if (error) return dbError(error)
+  revalidatePath('/', 'layout'); return done('Added to the team. They can start now.')
+}
+export async function declineSignup(id: string): Promise<Result> {
+  await requireAdmin()
+  const { error } = await (await db()).rpc('admin_signup_decline', { p_id: id })
+  if (error) return dbError(error)
+  revalidatePath('/', 'layout'); return done('Declined. The account is deleted.')
+}
+
 export async function forgotPassword(_: Result, f: FormData): Promise<Result> {
   const email = text(f, 'email').toLowerCase()
   if (!EMAIL.test(email)) return fail('Enter your full email address.', 'email')

@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { isConfigured, SUPABASE_KEY, SUPABASE_URL } from './lib/env'
 
-const PUBLIC = ['/login', '/setup', '/forgot-password', '/auth/confirm', '/auth/signout']
+const PUBLIC = ['/login', '/signup', '/setup', '/forgot-password', '/auth/confirm', '/auth/signout']
 const IDLE_MS = (Number(process.env.SESSION_IDLE_HOURS) || 72) * 3600_000
 
 /** Refreshes the login on every request, blocks signed-out visitors, and ends idle sessions. */
@@ -40,7 +40,7 @@ export async function proxy(request: NextRequest) {
   if (!seen || Date.now() - seen > 60_000) {
     response.cookies.set('crm_seen', String(Date.now()), { httpOnly: true, sameSite: 'lax', secure: request.nextUrl.protocol === 'https:', path: '/', maxAge: 400 * 86400 })
   }
-  return pathname === '/login' || pathname === '/setup' ? go('/') : response
+  return pathname === '/login' || pathname === '/signup' || pathname === '/setup' ? go('/') : response
 }
 
 // Website forms post to /api/leads without a login (the key is checked in the database). The offline page and service worker must load signed out.

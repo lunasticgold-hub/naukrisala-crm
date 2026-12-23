@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Back } from '@/components/back'
 import { AddMember, MemberActions } from '@/components/member-admin'
+import { SignupAdmin, type Signup } from '@/components/signup-admin'
 import { Avatar, PageHead, Pill, RolePill, SamplePill } from '@/components/ui'
 import { lastSeen, showPhone, targetsText, showLogin } from '@/lib/format'
 import { requireAdmin } from '@/lib/session'
@@ -15,6 +16,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
   const { add } = await searchParams
   const { data, error } = await (await db()).from('users').select('*').order('full_name').returns<Member[]>()
   if (error) throw new Error(error.message)
+  const c = await db(), [{ data: waiting }, { data: open }, { data: depts }] = await Promise.all([c.from('signup_requests').select('*').order('created_at').returns<Signup[]>(), c.rpc('signup_open'), c.from('departments').select('id, name').order('name')])
   const list = [...data].sort((a, b) => Number(b.is_active) - Number(a.is_active) || ORDER[a.role] - ORDER[b.role])
   const name = Object.fromEntries(data.map((u) => [u.id, u.full_name]))
   const status = (u: Member) => (!u.is_active ? <Pill>Deactivated</Pill> : u.last_seen_at ? <Pill tone="green">Active</Pill> : <Pill tone="amber">Not logged in yet</Pill>)
@@ -29,6 +31,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
     <>
       <Back />
       <PageHead title="Team members" sub={`${data.filter((u) => u.is_active).length} active, ${data.filter((u) => !u.is_active).length} deactivated`}><AddMember bosses={data} open={add === '1'} /></PageHead>
+      <SignupAdmin list={waiting ?? []} open={Boolean(open)} depts={depts ?? []} me={me.id} bosses={data.filter((u) => u.is_active && u.role !== 'caller')} />
 
       <ul className="space-y-3 lg:hidden">
         {list.map((u) => (

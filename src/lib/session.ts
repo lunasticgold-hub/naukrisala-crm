@@ -11,7 +11,10 @@ export const getMe = cache(async (): Promise<Member> => {
   if (!data.user) redirect('/login')
   const { data: me, error } = await client.from('users').select('*').eq('id', data.user.id).maybeSingle<Member>()
   if (error) throw new Error('Could not load your profile: ' + error.message)
-  if (!me) redirect('/auth/signout?reason=inactive')
+  if (!me) {
+    const { data: waiting } = await client.from('signup_requests').select('id').eq('id', data.user.id).maybeSingle()
+    redirect(waiting ? '/welcome' : '/auth/signout?reason=inactive')
+  }
   return me
 })
 

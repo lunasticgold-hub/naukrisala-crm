@@ -179,6 +179,9 @@ Lead page (or Call queue) → **Prepare WhatsApp reply**. The CRM fills the draf
 ### WhatsApp chat intake
 WhatsApp chats screen: **Paste chat** works now; the official connection (Coexistence through a Meta partner, steps in Settings → WhatsApp) sends events to `wa-dispatch`. `src/lib/wa-classify.ts` sorts chats by word rules (English, Hindi, Hinglish; no AI, no outside service); its copy in `supabase/functions/wa-dispatch/classify.ts` must be identical. Only a clear admissions enquiry finds or creates a lead. Staff decisions are locked. History import is off. No code can answer a customer. Tests: `node tests/whatsapp.mts`.
 
+### Create account
+The login page has **Create account** (switch: Settings → Team members → Anyone can create an account). A new person can log in but has no team profile, so every table and function stays closed until Admin adds them to a department. Tests: `node tests/signup.mjs`.
+
 ### Backup and restore
 - **WhatsApp session:** saved encrypted on the server and in the database every day. Restore needs the same `SESSION_SECRET`: keep a copy of `worker/deploy/.env` somewhere safe (not in chat).
 - **Recordings and settings:** `bash worker/deploy/backup.sh` makes a dated archive; copy it off the server with `scp`. Restore: `docker compose down`, unpack into `worker/deploy`, `docker compose up -d`.
