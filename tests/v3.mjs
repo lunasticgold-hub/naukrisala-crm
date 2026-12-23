@@ -109,6 +109,8 @@ r = await tan.rpc('team_board', { p_department: 'finance' }); check('Finance det
 r = await tan.rpc('department_kpis', { p_dept: 'finance' }); check('Finance numbers hidden from Tanisha', !r.data?.length, r.data)
 r = await tan.from('departments').select('id').eq('id', 'finance'); check('…but the Finance card is there', r.data?.length === 1)
 for (const f of ['app.team_progress_all', 'app.admin_sample_leads']) check(`${f} is not callable by the team`, sql(`select bool_or(has_function_privilege('authenticated', p.oid, 'execute')) from pg_proc p where p.oid::regproc::text='${f}'`) === 'f')
+for (const [w, c] of [['Logged out', anon], ['Member', div]]) { r = await c.from('kpi_definitions').select('*'); check(`${w}: number definitions not readable directly`, Boolean(r.error)); r = await c.from('kpi_definitions').update({ name: 'x' }).neq('id', 0); check(`${w}: …or writable`, Boolean(r.error)) }
+check('No public table is open without row security', sql(`select count(*) from pg_class c, unnest(array['anon','authenticated']) r where c.relnamespace='public'::regnamespace and c.relkind='r' and not c.relrowsecurity and has_table_privilege(r, c.oid, 'select,insert,update,delete')`) === '0')
 r = await anon.rpc('trash_list'); check('Logged out: no Trash', Boolean(r.error)); r = await anon.rpc('ai_status'); check('Logged out: no AI', Boolean(r.error))
 
 console.log('\nBrain AI: caps and privacy')

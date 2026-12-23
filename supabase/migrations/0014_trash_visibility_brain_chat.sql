@@ -412,6 +412,10 @@ create policy "bosses all, members own activity" on public.activity_events for s
 drop policy "team reads announcements" on public.announcements;
 create policy "announcements for me" on public.announcements for select to authenticated using (app.is_active_user() and (department_id is null or app.is_boss() or author_id = auth.uid() or app.in_dept(department_id)));
 
+-- Department number definitions were readable and writable with the public key. Now only through the checked functions.
+alter table public.kpi_definitions enable row level security;
+revoke all on public.kpi_definitions from anon, authenticated;
+
 ---------------------------------------------------------------- call comments
 -- Comment is needed for four outcomes, optional for the rest.
 create function app.comment_check(o public.call_outcome, p text) returns void language plpgsql immutable set search_path = '' as $$
