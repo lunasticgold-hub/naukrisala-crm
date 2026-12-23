@@ -22,5 +22,5 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const name = Object.fromEntries(((people ?? []) as { id: string; full_name: string }[]).map((p) => [p.id, p.full_name]))
   return <BrainPageView page={page} section={sections.find((s) => s.id === page.section)} owner={page.owner_id ? name[page.owner_id] ?? null : null} editorName={page.updated_by ? name[page.updated_by] ?? null : null}
     versions={(versions ?? []) as never} tasks={tasks ?? []} related={((related ?? []) as BrainHit[]).filter((r) => r.id !== id).slice(0, 5)}
-    canPublish={canPublishIn.includes(page.section)} canEdit startTab={(await searchParams).tab === 'history' ? 'history' : 'page'} />
+    canPublish={canPublishIn.includes(page.section)} canEdit canDelete={me.role === 'admin'} startTab={(await searchParams).tab === 'history' ? 'history' : 'page'} />
 }

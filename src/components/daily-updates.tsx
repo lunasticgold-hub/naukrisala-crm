@@ -6,6 +6,7 @@ import { useState, useTransition } from 'react'
 import { submitUpdate } from '@/lib/team-actions'
 import { enqueue, offline } from '@/lib/outbox'
 import { shortWhen } from '@/lib/leads'
+import { DeleteButton } from './trash-ui'
 import { useToast } from './client'
 import { UpdateCard } from './person-extras'
 import { button, Empty, inputClass, PageHead } from './ui'
@@ -15,7 +16,7 @@ type P = { id: string; full_name: string; role: string; is_active: boolean }
 
 export function DailyUpdates({ me, updates, stats, mine, people, due, today, filter, waConnected, adminWa, kpis = [], calling = true }: { me: { id: string; role: string; name: string }; updates: Upd[]; stats: Record<string, number>; mine: Upd | null; people: P[]; due: string; today: string; filter: { person: string; day: string }; waConnected: boolean; adminWa: string | null; kpis?: { id: number; name: string; unit: string; dept: string }[]; calling?: boolean }) {
   const router = useRouter(); const toast = useToast(); const [busy, go] = useTransition(); const [err, setErr] = useState<{ message: string; field?: string } | null>(null)
-  const [editing, setEditing] = useState(!mine); const [sentNow, setSentNow] = useState(false)
+  const [editing, setEditing] = useState(!mine); const [had, setHad] = useState(mine?.id); if (had !== mine?.id) { setHad(mine?.id); setEditing(!mine) }; const [sentNow, setSentNow] = useState(false)
   const name = Object.fromEntries(people.map((p) => [p.id, p.full_name]))
   const submits = me.role !== 'admin'
   const sees = me.role !== 'caller'
@@ -40,7 +41,7 @@ export function DailyUpdates({ me, updates, stats, mine, people, due, today, fil
               <p className="mt-1 text-sm text-muted">{sentNow || !mine.edited_at ? (waConnected ? 'Admin notified in the CRM and on WhatsApp ✓' : 'Admin notified in the CRM ✓') : ''}</p>
               <div className="mt-3"><UpdateCard d={mine} /></div>
               {adminWa && <a href={`https://wa.me/${adminWa.replace(/\D/g, '')}?text=${encodeURIComponent(`📋 Daily update — ${me.name}\nCalls ${mine.auto_stats?.calls ?? 0} · Connected ${mine.auto_stats?.connected ?? 0} · Tasks done ${mine.auto_stats?.tasks_done ?? 0}\nDone: ${mine.done}\nBlocked: ${mine.blocked || 'None'}`)}`} target="_blank" rel="noreferrer" className={button('ghost', 'sm') + ' mt-2'}>{waConnected ? 'Also send on WhatsApp by hand' : 'WhatsApp alerts are off: send it by hand'}</a>}
-              <button onClick={() => setEditing(true)} className={button('secondary', 'sm') + ' mt-3'}>Edit today’s update</button>
+              <button onClick={() => setEditing(true)} className={button('secondary', 'sm') + ' mt-3'}>Edit today’s update</button> <DeleteButton kind="daily_update" id={mine.id} what="Today’s daily update" label="Delete" className="mt-3" />
             </div>
           ) : (
             <form className="card space-y-4 p-4" onSubmit={(e) => {
@@ -77,7 +78,7 @@ export function DailyUpdates({ me, updates, stats, mine, people, due, today, fil
       )}
       <h2 className="mb-3 text-lg font-semibold">{sees ? 'Updates' : 'My earlier updates'}</h2>
       {!(sees ? others : updates.filter((u) => u.id !== mine?.id)).length ? <Empty icon={<ClipboardPen size={24} />} title="No updates here" text={sees ? 'Updates appear as soon as people submit them.' : 'Your past updates will be listed here.'} /> : (
-        <div className="space-y-3">{(sees ? others : updates.filter((u) => u.id !== mine?.id)).map((u) => <UpdateCard key={u.id} d={u} name={sees ? name[u.user_id] : undefined} />)}</div>
+        <div className="space-y-3">{(sees ? others : updates.filter((u) => u.id !== mine?.id)).map((u) => <div key={u.id}><UpdateCard d={u} name={sees ? name[u.user_id] : undefined} />{me.role === 'admin' && <DeleteButton kind="daily_update" id={u.id} what={`${name[u.user_id] ?? 'Team member'}, daily update of ${u.day}`} className="mt-1.5" />}</div>)}</div>
       )}
     </div>
   )

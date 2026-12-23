@@ -6,6 +6,6 @@ export const metadata = { title: 'Notifications' }
 export const dynamic = 'force-dynamic'
 export default async function Page() {
   await getMe()
-  const { data } = await (await db()).from('notifications').select('*').order('id', { ascending: false }).limit(200)
-  return <Notifications items={data ?? []} />
+  const { data, count } = await (await db()).from('notifications').select('*', { count: 'exact' }).order('id', { ascending: false }).limit(200)
+  return <Notifications items={data ?? []} total={count ?? 0} />
 }

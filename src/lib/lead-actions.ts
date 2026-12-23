@@ -66,6 +66,17 @@ export async function logCall(p: { lead: string; outcome: Outcome; duration: num
   refresh(p.lead)
   return ok('Saved.', { data })
 }
+export async function editCallComment(call: string, lead: string, text: string): Promise<R> {
+  const { error } = await (await db()).rpc('call_comment_edit', { p_call: call, p_text: text })
+  if (error) return err(error)
+  refresh(lead); return ok('Comment updated.')
+}
+/** Leads whose call comments contain this text. */
+export async function searchComments(q: string) {
+  await getMe()
+  const { data } = await (await db()).rpc('lead_comment_search', { p_q: q })
+  return (data ?? []) as { lead_id: string; note: string }[]
+}
 export async function importLeads(rows: Record<string, string>[]): Promise<R> {
   const { data, error } = await (await db()).rpc('lead_import', { p_rows: rows })
   if (error) return err(error)
@@ -135,5 +146,5 @@ export async function sampleLeads(add: boolean): Promise<R> {
   await requireAdmin()
   const { data, error } = await (await db()).rpc('admin_sample_leads', { p_add: add })
   if (error) return err(error)
-  refresh(); return ok(add ? `${data} sample leads added.` : `${data} sample leads removed.`)
+  refresh(); return ok(add ? `${data} sample leads added.` : `${data} sample leads moved to Trash.`)
 }

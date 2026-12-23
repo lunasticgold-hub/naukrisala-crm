@@ -43,7 +43,7 @@ export function TasksView({ tasks, people, leads, me, start, board, depts, openI
   const groups = [['', by[seg]] as [string, Task[]]]
   const run = (fn: () => Promise<{ ok: boolean; message: string } | null>) => go(async () => { const r = await fn(); toast(r); setOpen(null); setFix(null); router.refresh() })
   const lead = (t: Task) => (t.lead_id ? { id: t.lead_id, name: leads[t.lead_id] ?? 'Lead' } : undefined)
-  const tabs: [typeof scope, string, number?][] = [['mine', 'My tasks'], ['sent', 'Assigned by me', sentBy.pending.length + sentBy.sent_back.length], ['team', 'Team board']]
+  const tabs: [typeof scope, string, number?][] = [['mine', 'My tasks'], ['sent', 'Assigned by me', sentBy.pending.length + sentBy.sent_back.length], ['team', boss ? 'Team board' : 'My department']]
 
   return (
     <>

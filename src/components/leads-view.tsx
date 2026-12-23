@@ -1,15 +1,16 @@
 'use client'
 
-import { Columns3, Download, LayoutList, Plus, Search, Table2, Upload, X } from 'lucide-react'
+import { Columns3, Download, LayoutList, Plus, Search, Table2, Trash2, Upload, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState, useTransition } from 'react'
-import { assignLeads, bulkStage, setStage } from '@/lib/lead-actions'
+import { assignLeads, bulkStage, searchComments, setStage } from '@/lib/lead-actions'
 import { CLOSED, dueState, SOURCES, STAGES, stageOf, type Lead, type Stage } from '@/lib/leads'
 import { showPhone } from '@/lib/format'
 import { useToast } from './client'
 import { DueText, LeadCard, PriorityTag, StagePill } from './lead-bits'
 import { AddLead } from './lead-forms'
+import { DeleteSheet } from './trash-ui'
 import { Avatar, button, Empty, inputClass } from './ui'
 
 type Person = { id: string; full_name: string; role: string; is_active: boolean }
@@ -25,14 +26,16 @@ export function LeadsView({ leads, people, courses, me }: { leads: Lead[]; peopl
   useEffect(() => { try { const v = localStorage.getItem('crm-leads-view') as View; if (v) setView(v); else if (innerWidth >= 1024) setView('board') } catch {} }, [])
   const pick = (v: View) => { setView(v); try { localStorage.setItem('crm-leads-view', v) } catch {} }
 
+  const [notes, setNotes] = useState<Record<string, string>>({}); const [del, setDel] = useState(false)
+  useEffect(() => { const s = q.trim(); if (s.length < 3) { setNotes({}); return } const t = setTimeout(() => void searchComments(s).then((r) => setNotes(Object.fromEntries(r.map((x) => [x.lead_id, x.note])))), 250); return () => clearTimeout(t) }, [q])
   const list = useMemo(() => {
     const s = q.trim().toLowerCase(), digits = s.replace(/\D/g, '')
     return leads.filter((l) =>
-      (!s || l.full_name.toLowerCase().includes(s) || (l.email ?? '').includes(s) || (digits.length >= 3 && l.mobile.includes(digits))) &&
+      (!s || l.full_name.toLowerCase().includes(s) || (l.email ?? '').includes(s) || (digits.length >= 3 && l.mobile.includes(digits)) || Boolean(notes[l.id])) &&
       (f.show !== 'open' || !CLOSED.includes(l.stage)) && (!f.stage || l.stage === f.stage) && (!f.owner || (f.owner === 'none' ? !l.owner_id : l.owner_id === f.owner)) &&
       (!f.source || l.source === f.source) && (!f.course || l.course === f.course) && (!f.priority || l.priority === f.priority) &&
       (!f.follow || (f.follow === 'overdue' ? dueState(l.next_follow_up_at) === 'overdue' : f.follow === 'today' ? dueState(l.next_follow_up_at) === 'today' : f.follow === 'untouched' ? l.attempts === 0 : !l.owner_id)))
-  }, [leads, q, f])
+  }, [leads, q, f, notes])
   const set = (k: string, v: string) => setF((x) => ({ ...x, [k]: v }))
   const chips = Object.entries(f).filter(([k, v]) => v && !(k === 'show' && v === 'open'))
   const team = people.filter((p) => p.is_active && (p.id === me.id || p.role !== 'admin' || me.role === 'admin'))
@@ -55,7 +58,7 @@ export function LeadsView({ leads, people, courses, me }: { leads: Lead[]; peopl
       </div>
       <div className="mb-3 flex flex-wrap gap-2">
         <label className="relative min-w-0 flex-1 basis-60"><Search size={18} className="pointer-events-none absolute left-3 top-3.5 text-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone or email" aria-label="Search leads" className={inputClass + ' pl-10'} /></label>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, email or call comment" aria-label="Search leads" className={inputClass + ' pl-10'} /></label>
         <div className="flex rounded-[10px] border border-line bg-surface p-1" role="group" aria-label="View">
           {([['list', LayoutList, 'List'], ['board', Columns3, 'Board'], ['table', Table2, 'Table']] as const).map(([v, Icon, l]) => (
             <button key={v} onClick={() => pick(v)} aria-pressed={view === v} title={l} className={`flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold ${view === v ? 'bg-tint text-blue-text' : 'text-muted'} ${v === 'table' ? 'max-lg:hidden' : ''}`}><Icon size={18} /><span className="max-sm:sr-only">{l}</span></button>
@@ -82,6 +85,7 @@ export function LeadsView({ leads, people, courses, me }: { leads: Lead[]; peopl
             <option value="" disabled>Assign to...</option>{team.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}<option value="none">Unassigned</option></select>
           <select aria-label="Move selected to stage" disabled={busy} defaultValue="" onChange={(e) => e.target.value && run(() => bulkStage(sel, e.target.value as Stage))} className="h-10 rounded-lg bg-surface px-2 text-sm text-ink">
             <option value="" disabled>Move to...</option>{STAGES.filter((s) => s.key !== 'lost' && s.key !== 'not_interested').map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</select>
+          <button disabled={busy} onClick={() => setDel(true)} className="flex h-10 items-center gap-1.5 rounded-lg bg-surface px-3 text-sm font-semibold text-bad"><Trash2 size={16} /> Delete</button>
           <button onClick={() => setSel([])} aria-label="Clear selection" className="flex size-10 items-center justify-center"><X size={18} /></button>
         </div>
       )}
@@ -89,7 +93,7 @@ export function LeadsView({ leads, people, courses, me }: { leads: Lead[]; peopl
       {!list.length ? (
         <Empty icon={<Search size={24} />} title={leads.length ? 'No leads match' : 'No leads yet'} text={leads.length ? 'Try clearing a filter or searching with fewer letters.' : 'Add your first lead, or import a list.'} />
       ) : view === 'board' ? (
-        <Board list={list} name={name} onMove={(id, s) => start(async () => { const r = await setStage(id, s); toast(r); router.refresh() })} />
+        <Board list={list} name={name} notes={notes} onMove={(id, s) => start(async () => { const r = await setStage(id, s); toast(r); router.refresh() })} />
       ) : view === 'table' ? (
         <div className="card overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -98,7 +102,7 @@ export function LeadsView({ leads, people, courses, me }: { leads: Lead[]; peopl
               {list.slice(0, 500).map((l) => (
                 <tr key={l.id} className="hover:bg-tint/40">
                   {boss && <td className="px-3"><input type="checkbox" aria-label={`Select ${l.full_name}`} checked={sel.includes(l.id)} onChange={(e) => setSel(e.target.checked ? [...sel, l.id] : sel.filter((x) => x !== l.id))} className="size-5" /></td>}
-                  <td className="px-3 py-2.5"><Link href={`/leads/${l.id}`} className="font-semibold text-blue-text hover:underline">{l.full_name}</Link><div><PriorityTag p={l.priority} /></div></td>
+                  <td className="px-3 py-2.5"><Link href={`/leads/${l.id}`} className="font-semibold text-blue-text hover:underline">{l.full_name}</Link><div><PriorityTag p={l.priority} /></div>{notes[l.id] && <p className="max-w-xs truncate text-xs italic text-muted">“{notes[l.id]}”</p>}</td>
                   <td className="whitespace-nowrap px-3"><a href={`tel:${l.mobile}`} className="hover:underline">{showPhone(l.mobile)}</a></td>
                   <td className="px-3">{l.course}</td><td className="px-3"><StagePill stage={l.stage} /></td>
                   <td className="px-3">{l.owner_id ? <span className="flex items-center gap-1.5"><Avatar name={name[l.owner_id] ?? '?'} size={24} />{name[l.owner_id]}</span> : <span className="font-semibold text-warn">Unassigned</span>}</td>
@@ -114,11 +118,13 @@ export function LeadsView({ leads, people, courses, me }: { leads: Lead[]; peopl
             <li key={l.id} className="relative">
               {boss && <input type="checkbox" aria-label={`Select ${l.full_name}`} checked={sel.includes(l.id)} onChange={(e) => setSel(e.target.checked ? [...sel, l.id] : sel.filter((x) => x !== l.id))} className="absolute -left-1 -top-1 z-20 size-5" />}
               <LeadCard lead={l} owner={l.owner_id ? name[l.owner_id] : undefined} />
+              {notes[l.id] && <p className="mt-1 line-clamp-2 px-1 text-sm italic text-muted">Call comment: “{notes[l.id]}”</p>}
             </li>
           ))}
         </ul>
       )}
       {list.length > 300 && view === 'list' && <p className="mt-3 text-center text-sm text-muted">Showing 300 of {list.length}. Search or filter to narrow down.</p>}
+      {del && <DeleteSheet kind="lead" ids={sel} what={sel.slice(0, 4).map((id) => leads.find((l) => l.id === id)?.full_name.replace('[Sample] ', '')).join(', ') + (sel.length > 4 ? ` and ${sel.length - 4} more` : '')} onClose={() => setDel(false)} onDone={() => { setDel(false); setSel([]); router.refresh() }} />}
       {adding && <AddLead courses={courses} people={team} canAssign={boss} onClose={() => setAdding(false)} />}
     </>
   )
@@ -133,7 +139,7 @@ function Filter({ label, value, on, opts }: { label: string; value?: string; on:
   )
 }
 
-function Board({ list, name, onMove }: { list: Lead[]; name: Record<string, string>; onMove: (id: string, s: Stage) => void }) {
+function Board({ list, name, notes, onMove }: { list: Lead[]; name: Record<string, string>; notes: Record<string, string>; onMove: (id: string, s: Stage) => void }) {
   const cols = STAGES.filter((s) => s.open || list.some((l) => l.stage === s.key))
   const [tab, setTab] = useState<Stage>(cols[0]?.key ?? 'new')
   const [over, setOver] = useState<Stage | null>(null)
@@ -154,6 +160,7 @@ function Board({ list, name, onMove }: { list: Lead[]; name: Record<string, stri
                 {items.slice(0, 100).map((l) => (
                   <li key={l.id} draggable onDragStart={(e) => e.dataTransfer.setData('text/lead', l.id)} className="cursor-grab active:cursor-grabbing">
                     <LeadCard lead={l} owner={l.owner_id ? name[l.owner_id] : undefined} compact />
+                    {notes[l.id] && <p className="mt-1 line-clamp-2 px-1 text-sm italic text-muted">Call comment: “{notes[l.id]}”</p>}
                     <select aria-label={`Move ${l.full_name} to`} value={l.stage} onChange={(e) => onMove(l.id, e.target.value as Stage)} className="mt-1 h-10 w-full rounded-lg border border-line bg-surface px-2 text-sm lg:hidden">
                       {STAGES.filter((s) => s.key !== 'lost' && s.key !== 'not_interested').map((s) => <option key={s.key} value={s.key}>Move to {s.label}</option>)}
                     </select>

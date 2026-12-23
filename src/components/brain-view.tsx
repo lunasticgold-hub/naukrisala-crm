@@ -1,14 +1,15 @@
 'use client'
 
-import { Archive, BookOpen, Check, CircleHelp, ExternalLink, FilePlus2, History, LoaderCircle, Pencil, Pin, PinOff, RotateCcw, Search, Sparkles, ThumbsDown, ThumbsUp, Upload } from 'lucide-react'
+import { Archive, BookOpen, Check, CircleHelp, ExternalLink, FilePlus2, History, Pencil, Pin, PinOff, RotateCcw, Search, Sparkles, ThumbsDown, ThumbsUp, Upload } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
-import { askBrain, brainHelpful, decideBrain, markQuestion, pollQuestion, resolveQuestion, restoreBrain, saveBrain, searchBrain, setBrainStatus } from '@/lib/workspace-actions'
+import { brainHelpful, decideBrain, resolveQuestion, restoreBrain, saveBrain, searchBrain, setBrainStatus } from '@/lib/workspace-actions'
 import { shortWhen } from '@/lib/leads'
 import { PAGE_TYPES, typeLabel, type BrainHit, type BrainPage } from '@/lib/workspace'
 import { Sheet, useToast } from './client'
 import { Markdown, Snippet } from './md'
+import { DeleteButton } from './trash-ui'
 import { button, Field, Input, inputClass, Pill } from './ui'
 
 export type Sec = { id: string; name: string; short: string; colour: string; count?: number; canPublish?: boolean }
@@ -82,36 +83,16 @@ function Results({ hits, name }: { hits: BrainHit[]; name: Record<string, Sec> }
   )
 }
 
+const SUGGEST = ['How do I handle a fee objection?', 'What is today’s demo process?', 'Draft a WhatsApp follow-up for a demo no-show']
 function Ask() {
-  const [q, setQ] = useState(''); const [busy, go] = useTransition(); const toast = useToast()
-  const [res, setRes] = useState<{ id: string; status: string; ai: boolean; hits: BrainHit[]; answer?: string | null; cited?: { id: string; title: string }[] } | null>(null)
-  const [marked, setMarked] = useState(false); const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const poll = (id: string, tries = 0) => {
-    timer.current = setTimeout(async () => {
-      const p = await pollQuestion(id)
-      if (!p) return
-      if (p.status === 'queued' || p.status === 'processing') { if (tries < 45) poll(id, tries + 1); else setRes((r) => r && { ...r, status: 'search_only' }); return }
-      setRes((r) => r && { ...r, status: p.status, answer: p.answer, cited: p.cited })
-    }, 2000)
-  }
+  const [q, setQ] = useState(''); const router = useRouter()
+  const go = (t: string) => router.push('/brain/chat?q=' + encodeURIComponent(t.trim()))
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!q.trim()) return; setMarked(false); go(async () => { const r = await askBrain(q); if (!r?.ok) { toast(r); return } const d = r.data as { id: string; status: string; ai: boolean; hits: BrainHit[] }; setRes(d); if (d.status === 'queued') poll(d.id) }) }}>
-      <div className="flex gap-2"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. How do I explain the fee to a lead?" aria-label="Ask Brain a question" className={inputClass + ' flex-1'} />
-        <button disabled={busy || q.trim().length < 3} className={button()}>{busy ? <LoaderCircle size={18} className="animate-spin" /> : <Sparkles size={18} />} Ask</button></div>
-      {res && (
-        <div className="mt-3 space-y-3">
-          {res.status === 'queued' || res.status === 'processing' ? <p className="flex items-center gap-2 rounded-lg bg-tint p-3 text-sm text-blue-text"><LoaderCircle size={16} className="animate-spin" /> The free server’s AI is reading the closest pages… (usually under a minute)</p>
-            : res.status === 'answered' ? <div className="rounded-xl border border-blue bg-tint/40 p-3"><p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-blue-text"><Sparkles size={14} /> Answer from Brain pages (local AI)</p><p className="whitespace-pre-line text-sm">{res.answer}</p>
-                <p className="mt-2 text-xs font-semibold text-muted">Sources:</p><ul className="text-sm">{res.cited?.map((c) => <li key={c.id}><Link href={`/brain/${c.id}`} className="font-medium text-blue-text underline">{c.title}</Link></li>)}</ul></div>
-            : res.status === 'no_answer' ? <p className="rounded-lg bg-warn-bg p-3 text-sm text-warn"><b>Brain doesn’t have this yet.</b> Your question is logged, so Admin or Tanisha can add a page for it. Nothing is made up.</p>
-            : <p className="rounded-lg bg-line/60 p-3 text-sm"><b>Search results only.</b> {res.ai ? 'The AI did not answer in time.' : 'AI answers are off until the free server is running.'} These pages match your question best:</p>}
-          {res.hits.length > 0 && res.status !== 'answered' && res.status !== 'queued' && res.status !== 'processing' && <Results hits={res.hits} name={{}} />}
-          {!marked && res.status !== 'queued' && res.status !== 'processing' && res.status !== 'no_answer' && <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted">Did this answer it?</span>
-            <button type="button" onClick={() => go(async () => { toast(await markQuestion(res.id, true)); setMarked(true) })} className={button('secondary', 'sm')}><ThumbsUp size={16} /> Yes</button>
-            <button type="button" onClick={() => go(async () => { toast(await markQuestion(res.id, false)); setMarked(true) })} className={button('secondary', 'sm')}><ThumbsDown size={16} /> No</button></div>}
-        </div>
-      )}
+    <form onSubmit={(e) => { e.preventDefault(); if (q.trim().length > 1) go(q) }}>
+      <div className="flex gap-2"><input value={q} onChange={(e) => setQ(e.target.value)} maxLength={2000} placeholder="Ask anything about how we work" aria-label="Ask Brain a question" className={inputClass + ' flex-1'} />
+        <button disabled={q.trim().length < 2} className={button()}><Sparkles size={18} /> Ask</button></div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">{SUGGEST.map((s) => <button key={s} type="button" onClick={() => go(s)} className="min-h-10 rounded-full border border-line px-3 text-sm font-medium hover:bg-tint">{s}</button>)}
+        <Link href="/brain/chat" className={button('ghost', 'sm')}>Open my chats</Link></div>
     </form>
   )
 }
@@ -143,7 +124,7 @@ function PagePicker({ title, onPick, onClose }: { title: string; onPick: (id: st
 
 /* ---------------- one page ---------------- */
 type Version = { id: number; version: number | null; title: string; body: string; editor_name: string; change_note: string | null; base_version: number | null; status: string; decided_note: string | null; created_at: string }
-export function BrainPageView({ page, section, owner, editorName, versions, tasks, related, canPublish, canEdit, startTab }: { page: BrainPage; section: Sec | undefined; owner: string | null; editorName: string | null; versions: Version[]; tasks: { id: string; title: string; status: string }[]; related: BrainHit[]; canPublish: boolean; canEdit: boolean; startTab: 'page' | 'history' }) {
+export function BrainPageView({ page, section, owner, editorName, versions, tasks, related, canPublish, canEdit, canDelete, startTab }: { page: BrainPage; section: Sec | undefined; owner: string | null; editorName: string | null; versions: Version[]; tasks: { id: string; title: string; status: string }[]; related: BrainHit[]; canPublish: boolean; canEdit: boolean; canDelete: boolean; startTab: 'page' | 'history' }) {
   const [tab, setTab] = useState(startTab); const [busy, go] = useTransition(); const toast = useToast(); const router = useRouter(); const [voted, setVoted] = useState(false)
   const run = (fn: () => Promise<{ ok: boolean; message: string } | null>) => go(async () => { toast(await fn()); router.refresh() })
   const stale = Date.now() - new Date(page.updated_at).getTime() > 90 * 864e5
@@ -161,6 +142,7 @@ export function BrainPageView({ page, section, owner, editorName, versions, task
           {canPublish && page.status === 'published' && <button disabled={busy} onClick={() => run(() => setBrainStatus(page.id, 'published', !page.pinned))} className={button('secondary', 'sm')}>{page.pinned ? <><PinOff size={16} /> Unpin</> : <><Pin size={16} /> Pin</>}</button>}
           {canPublish && page.status !== 'archived' && <button disabled={busy} onClick={() => { if (confirm('Archive this page? It disappears from Brain but history is kept.')) run(() => setBrainStatus(page.id, 'archived')) }} className={button('ghost', 'sm')}><Archive size={16} /> Archive</button>}
           {canPublish && page.status === 'archived' && <button disabled={busy} onClick={() => run(() => setBrainStatus(page.id, 'published'))} className={button('secondary', 'sm')}>Restore page</button>}
+          {canDelete && <DeleteButton kind="brain_page" id={page.id} what={page.title} after="/brain" />}
         </div>
       </header>
       <div role="tablist" className="mb-4 flex rounded-[10px] border border-line bg-surface p-1">

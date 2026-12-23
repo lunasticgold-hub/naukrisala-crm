@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { Fragment, type ReactNode } from 'react'
 
 // Small, safe Markdown for Brain pages: headings, lists, checklists, tables, bold/italic/code, links. No raw HTML is ever rendered.
@@ -13,7 +14,7 @@ function inline(text: string, key = 0): ReactNode[] {
     if (t.startsWith('**')) out.push(<strong key={k}>{t.slice(2, -2)}</strong>)
     else if (t.startsWith('[[')) out.push(<mark key={k} className="rounded bg-warn-bg px-0.5 text-ink">{t.slice(2, -2)}</mark>)
     else if (t.startsWith('`')) out.push(<code key={k} className="rounded bg-tint px-1 py-0.5 text-[0.9em]">{t.slice(1, -1)}</code>)
-    else if (t.startsWith('[')) { const [, label, url] = t.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/) ?? []; const u = url && safeUrl(url); out.push(u ? <a key={k} href={u} target={u.startsWith('/') ? undefined : '_blank'} rel="noreferrer" className="font-medium text-blue-text underline underline-offset-2">{label}</a> : label) }
+    else if (t.startsWith('[')) { const [, label, url] = t.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/) ?? []; const u = url && safeUrl(url); if (u?.startsWith('/') && /^\d+$/.test(label)) out.push(<Link key={k} href={u} aria-label={`Source ${label}`} className="mx-0.5 inline-flex min-w-5 -translate-y-0.5 items-center justify-center rounded-full bg-tint px-1.5 text-xs font-bold not-italic leading-5 text-blue-text">{label}</Link>); else out.push(u ? <a key={k} href={u} target={u.startsWith('/') ? undefined : '_blank'} rel="noreferrer" className="font-medium text-blue-text underline underline-offset-2">{label}</a> : label) }
     else if (t.startsWith('http')) out.push(<a key={k} href={t} target="_blank" rel="noreferrer" className="break-all font-medium text-blue-text underline underline-offset-2">{t}</a>)
     else out.push(<em key={k}>{t.slice(1, -1)}</em>)
     last = m.index + t.length
@@ -52,7 +53,7 @@ export function Markdown({ text }: { text: string }) {
       while (i < lines.length && /^\|.*\|\s*$/.test(lines[i])) { if (!/^\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(lines[i].trim().slice(1, -1).split('|').map((c) => c.trim())); i++ }
       blocks.push(<div key={k++} className="overflow-x-auto"><table className="w-full border-collapse text-sm"><tbody>{rows.map((r, ri) => <tr key={ri} className="border-b border-line">{r.map((c, ci) => ri === 0 ? <th key={ci} className="px-2 py-1.5 text-left font-semibold">{inline(c, ci)}</th> : <td key={ci} className="px-2 py-1.5 align-top">{inline(c, ci)}</td>)}</tr>)}</tbody></table></div>); continue
     }
-    if (/^>\s?/.test(l)) { const q: string[] = []; while (i < lines.length && /^>\s?/.test(lines[i])) { q.push(lines[i].replace(/^>\s?/, '')); i++ } blocks.push(<blockquote key={k++} className="border-l-4 border-blue pl-3 italic">{inline(q.join(' '), k)}</blockquote>); continue }
+    if (/^>\s?/.test(l)) { const q: string[] = []; while (i < lines.length && /^>\s?/.test(lines[i])) { q.push(lines[i].replace(/^>\s?/, '')); i++ } blocks.push(<blockquote key={k++} className="whitespace-pre-line border-l-4 border-blue pl-3 italic">{inline(q.join('\n'), k)}</blockquote>); continue }
     const para: string[] = []
     while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s|\s*[-*]\s+|\s*\d+[.)]\s+|\||>)/.test(lines[i])) { para.push(lines[i]); i++ }
     blocks.push(<p key={k++} className="whitespace-pre-line">{inline(para.join('\n'), k)}</p>)

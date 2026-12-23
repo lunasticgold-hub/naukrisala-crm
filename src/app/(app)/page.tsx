@@ -108,6 +108,7 @@ async function MemberHome({ me }: { me: Member }) {
   const late = t.filter((x) => x.due_at && new Date(x.due_at) < new Date())
   const call = fcall.data?.[0]
   const isNew = Date.now() - new Date(me.created_at).getTime() < 14 * 864e5 && !(everCall.count ?? 0)
+  const own = week.find((p) => p.id === me.id)
   const perDept = depts.filter((d) => d.status !== 'planned').map((d) => {
     const ppl = week.filter((p) => p.departments.includes(d.id))
     const due = ppl.reduce((s, p) => s + p.due_so_far, 0), done = ppl.reduce((s, p) => s + p.done_of_due, 0)
@@ -141,15 +142,22 @@ async function MemberHome({ me }: { me: Member }) {
           </div>
           {team && th && today_rows && <Section title="My team today" action={<Link href="/people?tab=progress" className={button('ghost', 'sm')}>Progress <ChevronRight size={16} /></Link>}>
             <ProgressBoard rows={today_rows.filter((r) => team.has(r.id))} depts={depts} lines={lines} me={me} range="today" compact thresholds={th} /></Section>}
-          <Section title="Team progress this week" action={<Link href="/departments" className={button('ghost', 'sm')}>Departments <ChevronRight size={16} /></Link>}>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{perDept.map(({ d, done, pct, people }) => (
-              <Link key={d.id} href={`/departments/${d.id}`} className="card block p-3.5 hover:border-blue">
-                <span className="flex items-center gap-2 text-sm font-semibold"><span aria-hidden className="size-2.5 rounded-full" style={{ background: d.colour }} /><span className="truncate">{d.short}</span></span>
-                <span className="mt-1 block text-2xl font-bold tabular-nums">{pct == null ? '—' : `${pct}%`}</span>
-                <span className="block text-xs text-muted">{done} done · {people} {people === 1 ? 'person' : 'people'}</span>
-                <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-blue" style={{ width: `${pct ?? 0}%` }} /></span>
-              </Link>))}</div>
-          </Section>
+          {me.role === 'manager' ? <Section title="Team progress this week" action={<Link href="/departments" className={button('ghost', 'sm')}>Departments <ChevronRight size={16} /></Link>}>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{perDept.map(({ d, done, pct, people }) => (
+                <Link key={d.id} href={`/departments/${d.id}`} className="card block p-3.5 hover:border-blue">
+                  <span className="flex items-center gap-2 text-sm font-semibold"><span aria-hidden className="size-2.5 rounded-full" style={{ background: d.colour }} /><span className="truncate">{d.short}</span></span>
+                  <span className="mt-1 block text-2xl font-bold tabular-nums">{pct == null ? '—' : `${pct}%`}</span>
+                  <span className="block text-xs text-muted">{done} done · {people} {people === 1 ? 'person' : 'people'}</span>
+                  <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-blue" style={{ width: `${pct ?? 0}%` }} /></span>
+                </Link>))}</div>
+            </Section>
+            : <Section title="My progress this week" action={<Link href={`/team/${me.id}`} className={button('ghost', 'sm')}>Details <ChevronRight size={16} /></Link>}>
+              <Link href={`/team/${me.id}`} className="card block p-4 hover:border-blue">
+                <span className="flex items-baseline justify-between gap-2"><b className="text-3xl tabular-nums">{own?.pct == null ? '—' : `${own.pct}%`}</b><span className="text-sm text-muted">{own?.due_so_far ? `${own.done_of_due} of ${own.due_so_far} due tasks done` : 'Nothing due yet this week'}</span></span>
+                <span className="mt-2 block h-2 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-blue" style={{ width: `${own?.pct ?? 0}%` }} /></span>
+                <span className="mt-3 grid grid-cols-4 gap-2 text-center">{([['Done', own?.done ?? 0, ''], ['In progress', own?.in_progress ?? 0, ''], ['Overdue', own?.overdue ?? 0, own?.overdue ? 'text-bad' : ''], ['Update streak', own?.streak ?? 0, '']] as const).map(([l, n, cls]) => <span key={l}><b className={`block text-xl tabular-nums ${cls}`}>{n}</b><span className="block text-xs text-muted">{l}</span></span>)}</span>
+              </Link>
+            </Section>}
         </div>
         <Announcements list={anns} depts={depts} me={me} canPostAll={rights.all} postDepts={rights.depts} />
       </div>

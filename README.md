@@ -68,6 +68,15 @@ The CRM is now the whole team's workspace, not only the calling team's.
 - **Brain**: SOPs, scripts, FAQs, decisions and meeting notes by department; instant search; **Ask Brain** answers with the free server's local AI only from Brain pages, with links to the sources. Without the free server it shows search results, clearly labelled. Members suggest edits; department leads, Managers and Admin publish. Every save is a version you can compare and restore. 8 starter pages were added as drafts for Admin to check and publish.
 - **Schedule a call with Abhigyan**: Mon–Sat 3:00–5:30 PM and 9:00–11:30 PM by default (Settings → Call booking). Busy times on Abhigyan's Google Calendar are hidden and a Google Meet link is created once Google is connected (connect again once to grant the new "create events" permission); otherwise a Jitsi link is used. Reminders 1 hour and 10 minutes before, in-app and on WhatsApp.
 
+## Delete, roles, call comments, Brain AI (v3)
+
+- **Trash:** a deleted record is moved out of the live tables into `trash_items` with everything linked to it, so no list, report or AI answer can show it. Restore within 30 days; a nightly job removes older items. Permanent delete is Admin only (type DELETE). Everything is in the audit log. Settings → Data and Trash.
+- **Sample data:** anything named `[Sample] ...` is marked `is_sample` by the database. Admin deletes all of it in one tap.
+- **Roles:** Team progress, Departments and People are for Admin and Manager, enforced in the database. Members see their own progress and department. Finance numbers are Admin only, unless Admin adds a Manager to that department.
+- **Call comments:** stored in `calls.note`. Required for Call Later, Not Interested, Enrolled Elsewhere and Converted. The caller can edit for 24 hours.
+- **Brain AI:** `src/app/api/brain/chat` calls the Claude API. The key is read only from the server variable `ANTHROPIC_API_KEY` (Vercel → Settings → Environment Variables, Sensitive, Production, then redeploy). After that press "Test key and switch on" in Settings → Brain AI. Without a key, over a cap, or if the API is down, Brain answers in search-only mode. Costs are reserved before each call, so the monthly cap cannot be overshot by parallel questions. Prices are in `src/lib/brain-ai.ts`: update them if Anthropic changes prices.
+- **Tests:** `node tests/workspace.mjs && node tests/v3.mjs` on a fresh local database; `node tests/mock-claude.mjs` is a local stand-in for the Claude API.
+
 ## Zero-cost architecture
 
 ```

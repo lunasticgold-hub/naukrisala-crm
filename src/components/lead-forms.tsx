@@ -5,10 +5,11 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { addNote, createTask, findMobile, logCall, logWhatsapp, setStage } from '@/lib/lead-actions'
-import { chipTime, fillTemplate, istToIso, LOST_REASONS, OUTCOMES, SOURCES, STAGES, TASK_TYPES, waLink, type Lead, type Outcome, type Stage, type Template } from '@/lib/leads'
+import { chipTime, COMMENT_NEEDED, fillTemplate, istToIso, LOST_REASONS, OUTCOMES, SOURCES, STAGES, TASK_TYPES, waLink, type Lead, type Outcome, type Stage, type Template } from '@/lib/leads'
 import type { Result } from '@/lib/types'
 import { createLeadOnce } from '@/lib/free-actions'
 import { enqueue, offline } from '@/lib/outbox'
+import { CommentBox } from './comment-box'
 import { Sheet, useToast } from './client'
 import { button, Field, Input, inputClass } from './ui'
 
@@ -134,6 +135,7 @@ export function Disposition({ lead, startedAt, onSaved, onCancel, saveLabel = 'S
   const nextStage: Stage | undefined = o?.stage ?? (outcome === 'connected' && ['new', 'assigned', 'attempting'].includes(lead.stage) ? 'connected' : outcome && ['new', 'assigned'].includes(lead.stage) ? 'attempting' : undefined)
   const save = () => start(async () => {
     if (!outcome) return setR({ ok: false, message: 'Choose what happened.', field: 'outcome' })
+    if (COMMENT_NEEDED[outcome] && !note.trim()) return setR({ ok: false, message: `Add a comment for “${o?.label}”: ${COMMENT_NEEDED[outcome]!.replace(/^./, (c) => c.toLowerCase())}`, field: 'note' })
     const res = await logCall({ lead: lead.id, outcome, duration: secs, note, next: istToIso(next), reason, demo: istToIso(demo) })
     setR(res)
     if (res?.ok) { try { localStorage.removeItem(draftKey) } catch {}; onSaved({ ok: true, message: next ? 'Saved. Follow-up task created.' : 'Saved.' }) }
@@ -169,16 +171,13 @@ export function Disposition({ lead, startedAt, onSaved, onCancel, saveLabel = 'S
           <Err r={r} f="demo" />
           {o?.needs === 'reason' && <Field label="Reason"><select value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass}><option value="">Choose a reason</option>{LOST_REASONS.map((x) => <option key={x}>{x}</option>)}</select></Field>}
           <Err r={r} f="reason" />
-          <Field label={outcome === 'connected' ? 'Note (required)' : 'Note (optional)'}>
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="What did they say?" className={inputClass + ' h-auto py-2'} />
-          </Field>
-          <Err r={r} f="note" />
           {nextStage && nextStage !== lead.stage && <p className="rounded-lg bg-tint px-3 py-2 text-sm">Stage will change: <b>{STAGES.find((s) => s.key === lead.stage)?.label}</b> → <b>{STAGES.find((s) => s.key === nextStage)?.label}</b></p>}
         </div>
       )}
+      <CommentBox value={note} onChange={(v) => { setNote(v); if (r?.field === 'note') setR(null) }} required={outcome ? COMMENT_NEEDED[outcome] : undefined} error={r?.field === 'note' ? r.message : undefined} />
       <Err r={r} />
-      <div className="sticky bottom-0 -mx-1 flex gap-2 bg-surface px-1 pb-1 pt-2">
-        {onCancel && <button type="button" onClick={onCancel} className={button('secondary')}>Cancel</button>}
+      <div className={`sticky z-10 -mx-1 flex gap-2 bg-surface px-1 pb-1 pt-2 ${saveLabel === 'Save' ? 'bottom-0' : 'bottom-16 sm:bottom-0'}`}>
+        {onCancel && <button type="button" onClick={onCancel} className={button('secondary') + ' h-14'}>Cancel</button>}
         <button type="button" disabled={busy} onClick={save} className={button() + ' h-14 flex-1 text-base'}>{busy ? 'Saving...' : <><CheckCircle2 size={20} /> {saveLabel}</>}</button>
       </div>
     </div>

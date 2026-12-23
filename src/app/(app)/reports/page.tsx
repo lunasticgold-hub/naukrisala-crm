@@ -16,8 +16,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
   const [{ data: people }, { data: leads }, { data: calls }, { data: ups }] = await Promise.all([
     c.rpc('team_workflow', { p_from: from, p_to: to }),
     c.from('leads').select('stage, source, created_at, owner_id').limit(10000),
-    c.from('calls').select('outcome, created_at').gte('created_at', start).limit(20000),
+    c.from('calls').select('id, outcome, created_at, note, duration_s, caller_id, leads(id, full_name, course)').gte('created_at', start).order('created_at', { ascending: false }).limit(10000),
     c.from('daily_updates').select('user_id, day').gte('day', from),
   ])
-  return <Reports me={{ id: me.id, role: me.role }} range={range} from={from} to={to} people={(people ?? []) as never} leads={leads ?? []} calls={calls ?? []} updates={ups ?? []} />
+  return <Reports me={{ id: me.id, role: me.role }} range={range} from={from} to={to} people={(people ?? []) as never} leads={leads ?? []} calls={(calls ?? []) as never} updates={ups ?? []} />
 }

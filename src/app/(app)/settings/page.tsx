@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronRight, ClipboardList, Clock, FlaskConical, Globe, MessageCircle, Network, PhoneCall, Server, UserCog, Video } from 'lucide-react'
+import { CalendarClock, ChevronRight, ClipboardList, Clock, Globe, MessageCircle, Network, PhoneCall, Server, Sparkles, Trash2, UserCog, Video } from 'lucide-react'
 import Link from 'next/link'
 import { ThemeButton } from '@/components/shell'
 import { button, PageHead } from '@/components/ui'
@@ -17,7 +17,8 @@ const ADMIN = [
   { href: '/settings/note-taker', label: 'Note taker', text: 'NaukriSala Notes: auto-join, pause, removed series, email settings.', icon: Video },
   { href: '/settings/working-hours', label: 'Working hours', text: 'Used for the first-call time limit on new leads.', icon: Clock },
   { href: '/settings/audit', label: 'Audit log', text: 'Who changed what, and when.', icon: ClipboardList },
-  { href: '/settings/sample-data', label: 'Sample data', text: 'Add or clear test users and leads.', icon: FlaskConical },
+  { href: '/settings/brain-ai', label: 'Brain AI', text: 'Claude connection, model, message and money limits, usage, chat log.', icon: Sparkles },
+  { href: '/settings/data', label: 'Data and Trash', text: 'Delete all sample data in one tap. Restore or permanently delete items.', icon: Trash2 },
 ]
 
 export default async function Page() {
@@ -39,7 +40,7 @@ export default async function Page() {
         <section>
           <h2 className="mb-3 text-lg font-semibold">My profile</h2>
           <div className="card p-5"><ProfileForm me={me} /></div>
-          <div className="mt-4 flex flex-wrap gap-2"><Link href="/change-password" className={button('secondary', 'sm')}>Change password</Link><ThemeButton wide /></div>
+          <div className="mt-4 flex flex-wrap gap-2"><Link href="/change-password" className={button('secondary', 'sm')}>Change password</Link><ThemeButton wide />{me.role !== 'admin' && <Link href="/settings/data" className={button('secondary', 'sm')}><Trash2 size={18} /> Trash</Link>}</div>
         </section>
       </div>
     </>

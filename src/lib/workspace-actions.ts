@@ -27,15 +27,16 @@ export type Comment = { id: number; author_id: string | null; author_name: strin
 export async function taskDetail(id: string) {
   await getMe()
   const c = await db()
-  const [{ data: task }, { data: comments }] = await Promise.all([
+  const [{ data: task }, { data: comments }, { data: subtasks }] = await Promise.all([
     c.from('tasks').select('*').eq('id', id).maybeSingle(),
     c.from('task_comments').select('*').eq('task_id', id).order('id'),
+    c.from('tasks').select('id,title,status,approval_status').eq('parent_id', id).neq('status', 'cancelled').order('created_at'),
   ])
   if (!task) return null
   const list = (comments ?? []) as Comment[]
   for (const x of list) if (x.file_path) { const { data } = await c.storage.from('attachments').createSignedUrl(x.file_path, 3600).catch(() => ({ data: null })); x.file_url = data?.signedUrl ?? null }
   const brain = task.brain_page_id ? (await c.from('brain_pages').select('id,title').eq('id', task.brain_page_id).maybeSingle()).data : null
-  return { task, comments: list, brain }
+  return { task, comments: list, brain, subtasks: subtasks ?? [] }
 }
 export async function setProgress(id: string, pct: number): Promise<R> {
   const { error } = await call('task_set_progress', { p_id: id, p_percent: Math.round(pct) })

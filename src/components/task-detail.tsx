@@ -1,6 +1,6 @@
 'use client'
 
-import { AtSign, BookOpen, Check, FileText, Link2, LoaderCircle, Lock, Paperclip, Send, X } from 'lucide-react'
+import { AtSign, BookOpen, Check, FileText, Link2, LoaderCircle, Lock, Paperclip, Send, Sparkles, Trash2, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
@@ -10,7 +10,9 @@ import { chipTime, istToIso, shortWhen, taskState, type Task } from '@/lib/leads
 import { addComment, searchBrain, setProgress, setTaskMeta, taskDetail, type Comment } from '@/lib/workspace-actions'
 import type { BrainHit, Dept } from '@/lib/workspace'
 import { Sheet, useToast } from './client'
+import { useBrain } from './brain-chat'
 import { DeptChip } from './people-bits'
+import { DeleteSheet } from './trash-ui'
 import { Avatar, button, inputClass } from './ui'
 
 type Person = { id: string; full_name: string; role: string }
@@ -19,10 +21,11 @@ type Full = Task & { department_id: string | null; progress_percent: number; is_
 /** Everything about one task: status, progress, Brain page, comments with mentions, files and links. */
 export function TaskDetail({ id, me, people, depts, onClose }: { id: string; me: { id: string; role: string }; people: Person[]; depts: Dept[]; onClose: () => void }) {
   const router = useRouter(); const toast = useToast(); const [busy, go] = useTransition()
-  const [d, setD] = useState<{ task: Full; comments: Comment[]; brain: { id: string; title: string } | null } | null | 'missing'>(null)
+  const [d, setD] = useState<{ task: Full; comments: Comment[]; subtasks: { id: string; title: string; status: string; approval_status: string }[]; brain: { id: string; title: string } | null } | null | 'missing'>(null)
+  const brain = useBrain(); const [view, setView] = useState(id); const [del, setDel] = useState(false)
   const [pct, setPct] = useState(0); const [text, setText] = useState('')
-  const load = () => taskDetail(id).then((x) => { setD(x ? (x as never) : 'missing'); if (x) setPct((x.task as Full).progress_percent ?? 0) })
-  useEffect(() => { void load() }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const load = () => taskDetail(view).then((x) => { setD(x ? (x as never) : 'missing'); if (x) setPct((x.task as Full).progress_percent ?? 0) })
+  useEffect(() => { void load() }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
   const name = Object.fromEntries(people.map((p) => [p.id, p.full_name]))
   const dept = Object.fromEntries(depts.map((x) => [x.id, x]))
   if (d === null) return <Sheet title="Task" onClose={onClose}><p className="flex items-center gap-2 py-6 text-muted"><LoaderCircle className="animate-spin" size={20} /> Loading…</p></Sheet>
@@ -30,6 +33,7 @@ export function TaskDetail({ id, me, people, depts, onClose }: { id: string; me:
   const t = d.task
   const mine = t.assignee_id === me.id
   const boss = t.assigner_id === me.id || me.role === 'admin' || (!mine && !t.is_private && me.role === 'manager')
+  const canDelete = me.role === 'admin' || (me.role === 'manager' && !t.is_private)
   const live = t.approval_status === 'not_required' || t.approval_status === 'approved'
   const open = live && !['completed', 'cancelled'].includes(t.status)
   const st = taskState(t)
@@ -89,6 +93,15 @@ export function TaskDetail({ id, me, people, depts, onClose }: { id: string; me:
       ) : live && t.status === 'completed' && (mine || boss) ? (
         <button disabled={busy} onClick={() => run(() => setTaskStatus(t.id, 'todo'))} className={button('secondary', 'sm') + ' mb-4'}>Reopen</button>
       ) : null}
+
+      <div className="mb-4 flex flex-wrap gap-2">
+        <button onClick={() => { onClose(); brain({ task: t.id, label: t.title }) }} className={button('secondary', 'sm')}><Sparkles size={18} className="text-blue-text" /> Ask Brain about this task</button>
+        {canDelete && <button onClick={() => setDel(true)} className={button('ghost', 'sm') + ' text-bad'}><Trash2 size={16} /> Delete</button>}
+      </div>
+      {t.parent_id && <button onClick={() => { setD(null); setView(t.parent_id!) }} className="mb-3 text-sm font-semibold text-blue-text">← Main task</button>}
+      {d.subtasks.length > 0 && <section aria-label="Subtasks" className="mb-4"><h3 className="mb-1.5 text-sm font-semibold">Subtasks <span className="font-normal text-muted">{d.subtasks.filter((s) => s.status === 'completed').length}/{d.subtasks.length} done</span></h3>
+        <ul className="divide-y divide-line rounded-xl border border-line">{d.subtasks.map((s) => <li key={s.id} className="flex min-h-12 items-center gap-2.5 px-3"><input type="checkbox" aria-label={`Done: ${s.title}`} checked={s.status === 'completed'} disabled={busy || !(mine || boss) || !['not_required', 'approved'].includes(s.approval_status)} onChange={(e) => run(() => setTaskStatus(s.id, e.target.checked ? 'completed' : 'todo'))} className="size-5 shrink-0" /><button onClick={() => { setD(null); setView(s.id) }} className={`min-w-0 flex-1 break-words py-2 text-left text-sm ${s.status === 'completed' ? 'text-muted line-through' : 'font-medium'}`}>{s.title}</button>{s.approval_status === 'pending' && <span className="text-xs text-muted">In review</span>}</li>)}</ul></section>}
+      {del && <DeleteSheet kind="task" ids={[t.id]} what={t.title} onClose={() => setDel(false)} onDone={() => { setDel(false); onClose(); router.refresh() }} />}
 
       <BrainLink task={t} brain={d.brain} canEdit={live && (mine || boss)} onSaved={load} />
       {boss && live && (

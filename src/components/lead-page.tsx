@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRightLeft, CalendarPlus, Check, ChevronLeft, ClipboardList, Copy, ListPlus, MessageCircle, MoreHorizontal, Pencil, Phone, PhoneCall, StickyNote, UserRound } from 'lucide-react'
+import { ArrowRightLeft, CalendarPlus, Check, ChevronLeft, ClipboardList, Copy, ListPlus, MessageCircle, MoreHorizontal, Pencil, Phone, PhoneCall, Sparkles, StickyNote, Trash2, UserRound } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
@@ -9,7 +9,10 @@ import { ago, dueState, outcomeLabel, shortWhen, SOURCES, type Activity, type Ca
 import { dateTime, showPhone } from '@/lib/format'
 import { Sheet, useToast } from './client'
 import { DueText, PriorityTag, StagePill } from './lead-bits'
+import { CallComment } from './comment-box'
 import { AddTask, Disposition, NoteBox, Script, StageSheet, WhatsAppSheet } from './lead-forms'
+import { useBrain } from './brain-chat'
+import { DeleteSheet } from './trash-ui'
 import { Avatar, button, Field, Input, inputClass, Pill } from './ui'
 
 type Person = { id: string; full_name: string; role: string; is_active: boolean }
@@ -19,12 +22,14 @@ const ICON: Record<string, typeof Phone> = { call: PhoneCall, note: StickyNote, 
 
 export function LeadPage({ lead, calls, tasks, acts, people, directory, templates, script, courses, me }: { lead: Lead; calls: Call[]; tasks: Task[]; acts: Activity[]; people: Person[]; directory: { id: string; full_name: string; role: string }[]; templates: Template[]; script: string; courses: string[]; me: Me }) {
   const router = useRouter(); const toast = useToast(); const [busy, start] = useTransition()
+  const [del, setDel] = useState(false)
   const [open, setOpen] = useState<'log' | 'wa' | 'stage' | 'task' | 'more' | 'edit' | 'assign' | null>(null)
   const [callStart, setCallStart] = useState<number | null>(null)
   const [tab, setTab] = useState<(typeof TABS)[number]>('Timeline')
   const [kind, setKind] = useState('all')
   const name = Object.fromEntries(people.map((p) => [p.id, p.full_name]))
-  const boss = me.role !== 'caller'
+  const boss = me.role !== 'caller'; const brain = useBrain()
+  const canDelete = me.role === 'admin' || (me.role === 'manager' && Boolean(lead.owner_id) && people.some((p) => p.id === lead.owner_id))
   const team = people.filter((p) => p.is_active && (p.id === me.id || me.role === 'admin' || p.role === 'caller'))
   const n = lead.full_name.replace('[Sample] ', '')
   const call = () => { setCallStart(Date.now()); setOpen('log'); location.href = `tel:${lead.mobile}` }
@@ -49,7 +54,7 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <button onClick={() => setOpen('stage')} aria-label="Change stage"><StagePill stage={lead.stage} /></button>
               <PriorityTag p={lead.priority} />
-              {lead.owner_id ? <Link href={`/team/${lead.owner_id}`} className="flex items-center gap-1 text-sm font-medium text-blue-text"><Avatar name={name[lead.owner_id] ?? '?'} size={22} />{name[lead.owner_id] ?? 'Someone'}</Link> : <Pill tone="amber">Unassigned</Pill>}
+              {lead.owner_id ? <PersonLink id={lead.owner_id} on={boss || lead.owner_id === me.id} className="flex items-center gap-1 text-sm font-medium text-blue-text"><Avatar name={name[lead.owner_id] ?? '?'} size={22} />{name[lead.owner_id] ?? 'Someone'}</PersonLink> : <Pill tone="amber">Unassigned</Pill>}
               {boss && <button onClick={() => setOpen('assign')} className="text-sm font-semibold text-blue-text underline-offset-2 hover:underline">Reassign</button>}
               {lead.lost_reason && <span className="text-sm text-muted">Reason: {lead.lost_reason}</span>}
             </div>
@@ -61,6 +66,7 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
           <button onClick={() => { setCallStart(null); setOpen('log') }} className={button('secondary')}><ClipboardList size={20} /> Log</button>
           <button onClick={() => setOpen('task')} className={button('secondary')}><ListPlus size={20} /> Task</button>
           <button onClick={() => setOpen('more')} className={button('secondary') + ' max-sm:hidden'}><MoreHorizontal size={20} /> More</button>
+          <button onClick={() => brain({ lead: lead.id, label: n })} className={button('secondary') + ' max-sm:hidden'}><Sparkles size={20} className="text-blue-text" /> Ask Brain</button>
         </div>
       </section>
 
@@ -91,7 +97,7 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
                       <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${a.kind === 'payment' ? 'bg-ok-bg text-ok' : a.actor_id ? 'bg-tint text-blue-text' : 'bg-line text-muted'}`}><Icon size={16} /></span>
                       <div className="min-w-0 flex-1">
                         <p className={`break-words text-sm ${a.actor_id ? '' : 'text-muted'}`}>{a.summary}</p>
-                        <p className="mt-0.5 text-xs text-muted">{a.actor_id ? <Link href={`/team/${a.actor_id}`} className="font-medium hover:underline">{a.actor_name}</Link> : a.actor_name} · <time title={dateTime(a.created_at)}>{ago(a.created_at)}</time></p>
+                        <p className="mt-0.5 text-xs text-muted">{a.actor_id ? <PersonLink id={a.actor_id} on={boss || a.actor_id === me.id} className="font-medium hover:underline">{a.actor_name}</PersonLink> : a.actor_name} · <time title={dateTime(a.created_at)}>{ago(a.created_at)}</time></p>
                       </div>
                     </li>
                   )
@@ -106,7 +112,7 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
                 <li key={c.id} className="card p-3.5">
                   <div className="flex flex-wrap items-center gap-2"><Pill tone={c.outcome === 'connected' || c.outcome === 'interested' || c.outcome === 'demo_booked' || c.outcome === 'converted' ? 'green' : c.outcome === 'not_interested' || c.outcome === 'wrong_number' ? 'red' : 'amber'}>{outcomeLabel(c.outcome)}</Pill>
                     <span className="text-sm text-muted">{name[c.caller_id] ?? 'Someone'} · {dateTime(c.created_at)}{c.duration_s > 0 && ` · ${Math.floor(c.duration_s / 60)}m ${c.duration_s % 60}s`}</span></div>
-                  {c.note && <p className="mt-1.5 text-sm">{c.note}</p>}
+                  <CallComment call={c} mine={c.caller_id === me.id} />
                   {c.next_follow_up_at && <p className="mt-1 text-sm text-muted">Follow-up set for {shortWhen(c.next_follow_up_at)}</p>}
                 </li>
               ))}
@@ -145,13 +151,18 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
             <button onClick={() => setOpen('edit')} className={button('secondary') + ' justify-start'}><Pencil size={18} /> Edit details</button>
             {boss && <button onClick={() => setOpen('assign')} className={button('secondary') + ' justify-start'}><UserRound size={18} /> Reassign</button>}
             <button onClick={() => { setTab('Notes'); setOpen(null) }} className={button('secondary') + ' justify-start'}><StickyNote size={18} /> Add note</button>
+            <button onClick={() => { setOpen(null); brain({ lead: lead.id, label: n }) }} className={button('secondary') + ' justify-start'}><Sparkles size={18} /> Ask Brain about this lead</button>
+            {canDelete && <button onClick={() => { setOpen(null); setDel(true) }} className={button('danger') + ' justify-start'}><Trash2 size={18} /> Delete lead</button>}
           </div>
         </Sheet>
       )}
+      {del && <DeleteSheet kind="lead" ids={[lead.id]} what={`${n}, ${lead.course ?? 'no course'}`} onClose={() => setDel(false)} onDone={() => { setDel(false); router.push('/leads'); router.refresh() }} />}
       {open === 'edit' && <EditLead lead={lead} courses={courses} onClose={() => { setOpen(null); router.refresh() }} />}
     </div>
   )
 }
+
+const PersonLink = ({ id, on, className, children }: { id: string; on: boolean; className: string; children: React.ReactNode }) => (on ? <Link href={`/team/${id}`} className={className}>{children}</Link> : <span className={className.replace('text-blue-text', '').replace('hover:underline', '')}>{children}</span>)
 
 export function TaskRow({ t, who, busy, onDone, onOpen, lead }: { t: Task; who?: string; busy: boolean; onDone: () => void; onOpen?: () => void; lead?: { id: string; name: string } }) {
   const done = t.status === 'completed' || t.status === 'cancelled'

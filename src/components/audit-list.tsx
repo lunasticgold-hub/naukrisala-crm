@@ -8,15 +8,16 @@ export type AuditRow = { id: number; actor_id: string | null; actor_name: string
 const VERB: Record<string, string> = {
   user_added: 'added', user_updated: 'changed', user_deactivated: 'deactivated', user_reactivated: 'reactivated',
   sample_user_removed: 'removed sample user', password_reset: 'reset the password of', setting_updated: 'changed',
+  moved_to_trash: 'moved to Trash:', restored: 'restored from Trash:', deleted_forever: 'permanently deleted:', auto_deleted_after_30_days: 'auto-deleted after 30 days in Trash:', brain_ai_connected: 'switched on', brain_ai_settings: 'changed the limits of',
 }
-const LABEL: Record<string, string> = { full_name: 'Name', email: 'Email', phone: 'Mobile', role: 'Role', manager_id: 'Reports to', daily_call_target: 'Call target', daily_connect_target: 'Connect target', daily_demo_target: 'Demo target', daily_task_target: 'Task target', value: 'Hours' }
+const LABEL: Record<string, string> = { full_name: 'Name', email: 'Email', phone: 'Mobile', role: 'Role', manager_id: 'Reports to', daily_call_target: 'Call target', daily_connect_target: 'Connect target', daily_demo_target: 'Demo target', daily_task_target: 'Task target', value: 'Value' }
 const DAYS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 function show(key: string, v: unknown, names: Record<string, string>) {
   if (v === null || v === undefined || v === '') return 'none'
   if (key === 'role') return ROLE_LABEL[v as Role]
   if (key === 'manager_id') return names[v as string] ?? 'a removed user'
-  if (key === 'value') { const w = v as WorkingHours; return `${clock(w.start)} to ${clock(w.end)}, ${w.days.map((d) => DAYS[d]).join(' ')}` }
+  if (key === 'value') { const w = v as WorkingHours; if (!w?.start || !w.days) return JSON.stringify(v).replace(/[{}"]/g, '').replace(/_/g, ' ').replace(/,/g, ', ').replace(/:/g, ': ').slice(0, 200); return `${clock(w.start)} to ${clock(w.end)}, ${w.days.map((d) => DAYS[d]).join(' ')}` }
   return String(v)
 }
 

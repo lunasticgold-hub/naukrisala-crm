@@ -55,8 +55,8 @@ export const STAGES: { key: Stage; label: string; cls: string; open: boolean }[]
 ]
 export const stageOf = (s: Stage) => STAGES.find((x) => x.key === s)!
 
-export const OUTCOMES: { key: Outcome; label: string; stage?: Stage; needs?: 'note' | 'next' | 'demo' | 'reason' }[] = [
-  { key: 'connected', label: 'Connected', needs: 'note' },
+export const OUTCOMES: { key: Outcome; label: string; stage?: Stage; needs?: 'next' | 'demo' | 'reason' }[] = [
+  { key: 'connected', label: 'Connected' },
   { key: 'no_answer', label: 'No Answer', needs: 'next' },
   { key: 'busy', label: 'Busy', needs: 'next' },
   { key: 'switched_off', label: 'Switched Off' },
@@ -68,6 +68,9 @@ export const OUTCOMES: { key: Outcome; label: string; stage?: Stage; needs?: 'no
   { key: 'already_enrolled', label: 'Enrolled Elsewhere', stage: 'lost' },
   { key: 'converted', label: 'Converted', stage: 'enrolled' },
 ]
+/** Outcomes where the comment is required, with a hint of what to write. Same rule in the database (app.comment_check). */
+export const COMMENT_NEEDED: Partial<Record<Outcome, string>> = { call_later: 'Why later, and what to say next time', not_interested: 'What did they say?', already_enrolled: 'Where did they enrol, if known?', converted: 'Amount paid or next step' }
+export const COMMENT_CHIPS = ['Call tomorrow', 'Fee concern', 'Parent to decide', 'Demo link sent', 'Wrong person', 'Already joined elsewhere']
 export const outcomeLabel = (o: string) => OUTCOMES.find((x) => x.key === o)?.label ?? o
 
 export const SOURCES = ['Website Popup', 'Counselling Form', 'Contact Form', 'Chat', 'Call-back', 'Meta Ad', 'Google Ad', 'WhatsApp', 'Referral', 'Walk-in', 'CSV Import', 'Manual']

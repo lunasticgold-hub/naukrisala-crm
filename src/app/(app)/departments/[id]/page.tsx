@@ -1,15 +1,19 @@
 import { notFound } from 'next/navigation'
+import { BossOnly } from '@/components/boss-only'
 import { DeptView } from '@/components/dept-view'
 import { getMe } from '@/lib/session'
 import { db } from '@/lib/supabase'
-import { getAnnouncements, getDepts, getProgress, postRights } from '@/lib/workspace-data'
+import { getAnnouncements, getDepts, getMyDepts, getProgress, postRights } from '@/lib/workspace-data'
 import { weekRange, istDay, type BoardTask, type Dir, type Kpi } from '@/lib/workspace'
 
 export const metadata = { title: 'Department' }
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const me = await getMe()
-  const depts = await getDepts()
+  const [depts, mine] = await Promise.all([getDepts(), getMyDepts(me.id)])
+  const inside = mine.some((m) => m.department_id === id)
+  if (me.role === 'caller' && !inside) return <BossOnly me={me} />
+  if (id === 'finance' && me.role !== 'admin' && !inside) return <BossOnly me={me} finance />
   const dept = depts.find((d) => d.id === id)
   if (!dept) notFound()
   const c = await db()

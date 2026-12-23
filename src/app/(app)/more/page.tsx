@@ -1,5 +1,5 @@
 import { showLogin } from '@/lib/format'
-import { Bell, CalendarClock, ChartColumn, ChevronRight, ClipboardCheck, ClipboardPen, Contact, LayoutGrid, LogOut, Phone, Settings, UserCog, Video } from 'lucide-react'
+import { Bell, CalendarClock, ChartColumn, ChevronRight, ClipboardCheck, ClipboardPen, Contact, LayoutGrid, LogOut, Phone, Settings, Trash2, UserCog, Video } from 'lucide-react'
 import { db } from '@/lib/supabase'
 import Link from 'next/link'
 import { Avatar, RolePill } from '@/components/ui'
@@ -12,13 +12,14 @@ export default async function Page() {
   const items = [
     ...(me.role === 'admin' ? [{ href: '/tasks/review', label: 'Review queue', icon: ClipboardCheck }] : []),
     ...(calling ? [{ href: '/call', label: 'Call queue', icon: Phone }, { href: '/leads', label: 'Leads', icon: Contact }] : []),
-    { href: '/departments', label: 'Departments', icon: LayoutGrid },
+    me.role === 'caller' ? { href: '/my-department', label: 'My Department', icon: LayoutGrid } : { href: '/departments', label: 'Departments', icon: LayoutGrid },
     { href: '/schedule', label: me.role === 'admin' ? 'Schedule: founder calls' : 'Book a call with Abhigyan', icon: CalendarClock },
     { href: '/updates', label: 'Daily update', icon: ClipboardPen },
     { href: '/meetings', label: 'Meetings', icon: Video },
     ...(me.role === 'admin' ? [{ href: '/settings/users', label: 'Manage team members', icon: UserCog }] : []),
     ...(me.role !== 'caller' ? [{ href: '/reports', label: 'Reports', icon: ChartColumn }] : []),
     { href: '/notifications', label: 'Notifications', icon: Bell },
+    { href: '/settings/data', label: me.role === 'admin' ? 'Data and Trash' : 'Trash', icon: Trash2 },
     { href: '/settings', label: 'Settings', icon: Settings },
   ]
   return (

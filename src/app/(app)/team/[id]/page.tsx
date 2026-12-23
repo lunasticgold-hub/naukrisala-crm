@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { AuditList, type AuditRow } from '@/components/audit-list'
+import { BossOnly } from '@/components/boss-only'
 import { MemberActions } from '@/components/member-admin'
 import { DeptChip, RagPill, Ring, Section, toneFor } from '@/components/people-bits'
 import { Feedback, Goals, WhatsAppRow } from '@/components/person-client'
@@ -23,6 +24,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
   const me = await getMe()
+  const boss = me.role !== 'caller'
+  if (!boss && id !== me.id) return <BossOnly me={me} />
   const c = await db()
   const { data: card } = await c.rpc('person_card', { p_id: id })
   const u = card as Card | null
@@ -49,6 +52,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   ])
   const t = ((today.data ?? []) as Progress[]).find((x) => x.id === id), w = ((week.data ?? []) as Progress[]).find((x) => x.id === id)
   const gl = (goals.data ?? []) as Goal[]
+  const deptGoals = (await Promise.all(u.departments.map((d) => c.rpc('goals_list', { p_department: d.id })))).flatMap((r) => (r.data ?? []) as Goal[]).filter((g) => !g.user_id)
   const goalPct = gl.length ? Math.round(gl.reduce((s, g) => s + Math.min(100, g.pct), 0) / gl.length) : null
   type TRow = { id: string; title: string; due_at: string | null; status: string; completed_at: string | null; progress_percent: number; approval_status?: string; is_private?: boolean }
   const list: TRow[] = (tasksFull.data as TRow[] | null) ?? ((board.data ?? []) as BoardTask[]).map((b) => ({ id: b.id, title: b.title, due_at: b.due_at, status: b.status, completed_at: b.completed_at, progress_percent: b.progress_percent }))
@@ -69,18 +73,19 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   return (
     <div className="space-y-6">
-      <Link href="/people" className="-ml-2 inline-flex h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-blue-text"><ChevronLeft size={18} /> People</Link>
+      <Link href={boss ? '/people' : '/'} className="-ml-2 inline-flex h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-blue-text"><ChevronLeft size={18} /> {boss ? 'People' : 'Home'}</Link>
       <section className="card p-5">
         <div className="flex flex-wrap items-start gap-4">
           <Avatar name={u.full_name} size={64} />
           <div className="min-w-0 flex-1">
-            <h1 className="break-words text-xl font-bold tracking-tight sm:text-2xl">{u.full_name}</h1>
+            <h1 className="break-words text-xl font-bold tracking-tight sm:text-2xl">{boss ? u.full_name : 'My progress'}</h1>
+            {!boss && <p className="font-medium">{u.full_name}</p>}
             {u.title && <p className="text-muted">{u.title}</p>}
             <div className="mt-2 flex flex-wrap gap-1.5"><RolePill role={u.role} />{u.departments.map((d) => <DeptChip key={d.id} d={d} />)}{t && <RagPill rag={t.rag} reason={t.rag_reason} />}{away && <Pill tone="grey">Away till {u.away_until ?? u.away_from}</Pill>}{!u.is_active && <Pill tone="red">Deactivated</Pill>}{u.is_sample && <SamplePill />}</div>
           </div>
         </div>
         <dl className="mt-5 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-          <div><dt className="text-muted">Reports to</dt><dd className="mt-0.5 font-medium">{u.managers.length ? u.managers.map((m, i) => <span key={m.id}>{i > 0 && (m.type === 'dotted' ? ' · coordinates with ' : ' + ')}<Link href={`/team/${m.id}`} className="text-blue-text underline-offset-2 hover:underline">{m.name}</Link></span>) : 'No one (Founder)'}{u.managers.filter((m) => m.type === 'solid').length > 1 && <span className="ml-1 text-xs font-semibold text-violet-700 dark:text-violet-300">(dual)</span>}</dd></div>
+          <div><dt className="text-muted">Reports to</dt><dd className="mt-0.5 font-medium">{u.managers.length ? u.managers.map((m, i) => <span key={m.id}>{i > 0 && (m.type === 'dotted' ? ' · coordinates with ' : ' + ')}{boss ? <Link href={`/team/${m.id}`} className="text-blue-text underline-offset-2 hover:underline">{m.name}</Link> : m.name}</span>) : 'No one (Founder)'}{u.managers.filter((m) => m.type === 'solid').length > 1 && <span className="ml-1 text-xs font-semibold text-violet-700 dark:text-violet-300">(dual)</span>}</dd></div>
           <div><dt className="text-muted">Joined</dt><dd className="mt-0.5 font-medium">{dateTime(u.joined).split(',')[0]}</dd></div>
           <div><dt className="text-muted">Last active</dt><dd className="mt-0.5 font-medium">{lastSeen(u.last_seen_at)}</dd></div>
           {u.contact && <div className="min-w-0"><dt className="text-muted">{u.contact.has_real_email ? 'Email' : 'Username'}</dt><dd className="mt-0.5 break-all font-medium">{showLogin(u.contact.email)}</dd></div>}
@@ -129,6 +134,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             </div>
           </Section>}
           <Goals user={u.id} goals={gl} kpis={((kpis.data ?? []) as Kpi[])} canSet={me.role === 'admin' || (me.role === 'manager' && u.can_manage)} isMe={u.id === me.id} />
+          {deptGoals.length > 0 && <Section title={u.id === me.id ? 'My department goals' : 'Department goals'}><ul className="card divide-y divide-line">{deptGoals.map((g) => <li key={g.id} className="px-4 py-3"><p className="flex justify-between gap-2 text-sm font-medium"><span className="min-w-0 break-words">{g.title}</span><span className="tabular-nums">{Number(g.actual)}/{Number(g.target)}</span></p><span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-blue" style={{ width: `${Math.min(100, g.pct)}%` }} /></span></li>)}</ul></Section>}
         </div>
       </div>
 

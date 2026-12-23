@@ -106,7 +106,7 @@ check('Manager sees own team\'s leads only', same((await m1.from('leads').select
 r = await c1.from('leads').update({ stage: 'enrolled' }).eq('id', L1).select(); check('Direct table edits are blocked', !r.data?.length, r)
 r = await c1.rpc('lead_assign', { p_ids: [L1], p_owner: C1 }); check('Caller cannot reassign', Boolean(r.error), r)
 r = await m1.rpc('lead_assign', { p_ids: [L1], p_owner: C3 }); check('Manager cannot assign outside own team', Boolean(r.error), r)
-r = await c1.rpc('call_log', { p_lead: L1, p_outcome: 'connected', p_duration: 75, p_note: '', p_next: null }); check('Connected call needs a note', /note/.test(r.error?.message), r)
+r = await c1.rpc('call_log', { p_lead: L1, p_outcome: 'not_interested', p_duration: 75, p_note: '', p_next: null, p_reason: 'Not interested in course' }); check('Not interested needs a comment', /comment/.test(r.error?.message), r)
 r = await c1.rpc('call_log', { p_lead: L1, p_outcome: 'no_answer', p_duration: 0, p_note: '', p_next: null }); check('No answer needs a callback time', /call back/.test(r.error?.message), r)
 const next = new Date(Date.now() + 864e5).toISOString()
 r = await c1.rpc('call_log', { p_lead: L1, p_outcome: 'no_answer', p_duration: 0, p_note: '', p_next: next }); check('No answer with callback saves', !r.error && r.data?.task_id, r)
