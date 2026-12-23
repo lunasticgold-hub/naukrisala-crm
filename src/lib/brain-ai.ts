@@ -27,9 +27,11 @@ export const reserve = (m: ModelId, chars: number) => cost(m, { tokens_in: 0, ca
 /** Proves to the database that a request comes from this server, without the key ever leaving it. */
 export const serverSecret = () => { const k = [apiKey('groq'), apiKey('claude')].filter(Boolean).join('|'); return k ? createHash('sha256').update('naukrisala-ai:' + k).digest('hex') : null }
 
-/** Phone numbers and emails never leave the CRM. */
+/** NaukriSala's own public number (it is on the website), so captions and messages can use it. */
+const OWN = '8120694235'
+/** Phone numbers and emails of leads and people never leave the CRM. */
 export function mask(t: string) {
-  const hide = (s: string) => { const d = s.replace(/\D/g, ''); return `[phone ending ${d.slice(-2)}]` }
+  const hide = (s: string) => { const d = s.replace(/\D/g, ''); return d.endsWith(OWN) ? s : `[phone ending ${d.slice(-2)}]` }
   return t.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email hidden]')
     .replace(/\+\d[\d\s()-]{7,17}\d/g, hide)
     .replace(/(?<![\d.])(?:91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/g, hide)

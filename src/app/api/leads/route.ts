@@ -6,6 +6,10 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 const FIELDS = ['full_name', 'mobile', 'whatsapp', 'email', 'city', 'course', 'source', 'source_url', 'notes', 'idempotency_key', 'website', 'hp'] as const
 const ALIASES: Record<string, (typeof FIELDS)[number]> = { name: 'full_name', fullname: 'full_name', phone: 'mobile', mobile_number: 'mobile', phone_number: 'mobile', message: 'notes', page: 'source_url', url: 'source_url' }
 
+// The website writes long course names; the CRM uses short ones.
+const COURSES: [RegExp, string][] = [[/aml|kyc/i, 'AML & KYC'], [/sap/i, 'SAP FICO'], [/service\s?now/i, 'ServiceNow'], [/data science/i, 'Data Science & AI'], [/\bstom\b/i, 'STOM'], [/power\s?bi/i, 'Power BI'], [/data analyst/i, 'Data Analyst'], [/workday/i, 'Workday'],
+  [/python/i, 'Full Stack Python'], [/java/i, 'Full Stack Java'], [/testing|\bqa\b/i, 'Software Testing'], [/investment bank|ib op/i, 'IB Operations'], [/web dev/i, 'Web Development'], [/\.net/i, '.NET'], [/database/i, 'Database & BI'], [/not sure/i, 'Not sure yet']]
+
 export function OPTIONS() { return new Response(null, { status: 204, headers: cors }) }
 
 export async function POST(req: Request) {
@@ -22,6 +26,7 @@ export async function POST(req: Request) {
     const f = (FIELDS as readonly string[]).includes(k) ? k : ALIASES[k.toLowerCase().replace(/[\s-]+/g, '_')]
     if (f && typeof v === 'string' && v.trim()) p[f] = v.trim().slice(0, 2000)
   }
+  if (p.course) p.course = COURSES.find(([re]) => re.test(p.course))?.[1] ?? p.course
   if (!p.source_url && req.headers.get('referer')) p.source_url = req.headers.get('referer')!.slice(0, 500)
   const anon = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
   const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || req.headers.get('x-real-ip') || null
