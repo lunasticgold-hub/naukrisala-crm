@@ -1,28 +1,14 @@
 // WhatsApp chat intake: the real receiving function with made-up Meta events, against the local database. Run after tests/workspace.mjs.
 import { createClient } from '@supabase/supabase-js'
-import { execFileSync } from 'node:child_process'
-import { createHmac } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { as, asked, connected, msg, post, sql } from './wa-harness.mts'
 import { classify, parsePaste } from '../src/lib/wa-classify.ts'
-if (existsSync('.env.local')) process.loadEnvFile('.env.local')
-const { NEXT_PUBLIC_SUPABASE_URL: U, NEXT_PUBLIC_SUPABASE_ANON_KEY: A } = process.env as Record<string, string>
-if (!/localhost|127\.0\.0\.1/.test(U)) throw new Error('Refusing to run on a live project.')
-const sql = (q: string) => execFileSync('psql', ['-h', '/tmp', '-p', '54322', '-U', 'postgres', '-d', 'crm', '-tAc', q], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim()
 let failed = 0, n = 0; const check = (t: string, ok: unknown, i: unknown = '') => { n++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${t}${ok ? '' : ' -> ' + JSON.stringify(i)?.slice(0, 500)}`) }
-const as = async (e: string) => { const c = createClient(U, A, { auth: { persistSession: false } }); const { error } = await c.auth.signInWithPassword({ email: e, password: 'Test-pass-1234' }); if (error) throw error; return c }
-const D = '@login.naukrisala-crm.in', admin = await as('founder@test.naukrisala.in'), tan = await as('tanisha' + D), aq = await as('aq' + D), div = await as('divyanka' + D), kush = await as('kushagra' + D), anon = createClient(U, A, { auth: { persistSession: false } })
+const D = '@login.naukrisala-crm.in', admin = await as('founder@test.naukrisala.in'), tan = await as('tanisha' + D), aq = await as('aq' + D), div = await as('divyanka' + D), kush = await as('kushagra' + D), anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } })
 sql(`delete from wa_conversations; delete from leads where mobile like '+9198114000%'; delete from notifications where link like '/whatsapp%'; update app_settings set value='false' where key='auto_assign'`)
-check('Function and CRM use the same sorting file', readFileSync('src/lib/wa-classify.ts', 'utf8') === readFileSync('supabase/functions/wa-dispatch/classify.ts', 'utf8'))
+check('Function and CRM use the same sorting file', readFileSync('src/lib/wa-classify.ts', 'utf8') === readFileSync('supabase/functions/wa-intake/classify.ts', 'utf8'))
 
-const SRV: Record<string, string> = { WHATSAPP_PHONE_NUMBER_ID: 'PH1', WHATSAPP_VERIFY_TOKEN: 'vt', WHATSAPP_APP_SECRET: 'sec', WHATSAPP_WEBHOOK_KEY: 'k'.repeat(30), SUPABASE_URL: 'x', SUPABASE_SERVICE_ROLE_KEY: 'x', WHATSAPP_TOKEN: 'tok' }
-const lit = (v: unknown) => (v === null || v === undefined ? 'null' : typeof v === 'object' ? `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb` : typeof v === 'number' || typeof v === 'boolean' ? String(v) : `'${String(v).replace(/'/g, "''")}'`)
-const G = globalThis as any; const calls: string[] = [], out: string[] = []
-G.__client = () => ({ rpc: async (f: string, a = {}) => { calls.push(f); try { const o = sql(`select coalesce(json_agg(x), '[]') from public.${f}(${Object.entries(a).map(([k, v]) => `${k} => ${lit(v)}`).join(',')}) x`); return { data: JSON.parse(o)[0] } } catch (e: any) { console.log(String(e.stderr)); return { error: { code: 'X', message: String(e.stderr) } } } } })
-const realFetch = globalThis.fetch; let handler: (r: Request) => Promise<Response>; G.Deno = { env: { get: (k: string) => SRV[k] }, serve: (h: typeof handler) => (handler = h) }
-writeFileSync('/tmp/classify.ts', readFileSync('supabase/functions/wa-dispatch/classify.ts')); writeFileSync('/tmp/wa-fn.mts', readFileSync('supabase/functions/wa-dispatch/index.ts', 'utf8').replace(/^import \{ createClient.*$/m, 'const createClient = (globalThis as any).__client')); await import('/tmp/wa-fn.mts' as string)
-G.fetch = (u: any, o: any) => { if (String(u).includes('facebook.com')) { out.push(String(u)); return Promise.resolve(new Response('{}')) } return realFetch(u, o) }
-const post = async (value: object, field = 'messages', head?: Record<string, string>) => { const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ field, value: { metadata: { phone_number_id: 'PH1' }, ...value } }] }] }); return (await handler(new Request('http://x/', { method: 'POST', body: raw, headers: head ?? { 'x-hub-signature-256': 'sha256=' + createHmac('sha256', 'sec').update(raw).digest('hex') } }))).status }
-let k = 0; const msg = (from: string, name: string, body: string, x: object = {}, id = 'm' + ++k) => ({ contacts: [{ wa_id: from, profile: { name } }], messages: [{ id, from, timestamp: String(Math.floor(Date.now() / 1000) - 500 + k), type: 'text', text: { body }, ...x }] })
+connected('auto')
 const P = (i: number) => '91981140000' + i, conv = (i: number) => JSON.parse(sql(`select row_to_json(c) from wa_conversations c where phone='+${P(i)}'`) || 'null'), leads = (i: number) => Number(sql(`select count(*) from leads where mobile='+${P(i)}'`))
 
 console.log('\n-- Security')
@@ -76,7 +62,7 @@ r = await aq.rpc('wa_paste', { p: { name: 'Pasted', phone: '9811400013', message
 const pp = parsePaste('23/12/2026, 9:05 am - Riya: Hi\nsecond line\n23/12/2026, 9:06 am - NaukriSala: Hello\n[9:07 am, 23/12/2026] +91 98114 00001: fee?'); check('Export and copy formats are read', pp.length === 3 && pp[0].body === 'Hi\nsecond line' && pp[2].at === '2026-12-23T03:37:00.000Z' && pp[2].sender === '+91 98114 00001', pp)
 
 console.log('\n-- Nothing is sent')
-check('No call to WhatsApp’s send address during all tests', out.length === 0, out); check('No function that answers customers exists', sql(`select count(*) from pg_proc where proname in ('wa_reply','wa_chat_claim')`) === '0')
+check('No call to WhatsApp’s send address during all tests', asked.length === 0, asked); check('No function that answers customers exists', sql(`select count(*) from pg_proc where proname in ('wa_reply','wa_chat_claim')`) === '0')
 
 console.log('\n-- New sentences the rules were not tuned on')
 const H: [string, string][] = [['Good evening, please tell me the total price of the AML programme', 'admissions'], ['kya 2022 pass out join kar sakta hai course?', 'admissions'], ['EMI option hai kya course fees ke liye', 'admissions'], ['डेमो क्लास कब है?', 'admissions'], ['mujhe workday course karna hai', 'admissions'], ['एडमिशन कैसे लें?', 'admissions'], ['Can I speak with a counsellor?', 'admissions'], ['Is this course online or offline?', 'admissions'],

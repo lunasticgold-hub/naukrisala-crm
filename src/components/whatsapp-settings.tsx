@@ -38,17 +38,9 @@ export function WhatsAppSettings({ s, status, daily, log, myNumber, myId, projec
           <button disabled={busy || !status.connected} onClick={() => run(waTest)} className={button('primary', 'sm')}><Send size={16} /> Send test message</button></div>
         {failed > 0 && <p className="mt-3 flex items-center gap-2 rounded-lg bg-bad-bg p-2 text-sm font-medium text-bad"><TriangleAlert size={16} /> {failed} message{failed === 1 ? '' : 's'} failed. The CRM actions still went through; send them by hand from the log below.</p>}
       </section>
-      <section id="chats" className="card scroll-mt-20 p-5 lg:col-span-2">
-        <h2 className="text-lg font-semibold">Read customer chats from +91 81206 94235 (official way)</h2>
-        <p className="mt-1 text-sm text-muted">Until this is connected, use <Link href="/whatsapp" className="font-semibold text-blue-text underline">WhatsApp chats → Paste chat</Link>. Nothing in the CRM can send a message to a customer.</p>
-        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
-          <li><b>Check the phone.</b> It must be the green <b>WhatsApp Business</b> app with a B in the logo, version 2.24.17 or newer, used for at least 7 days. Groups are not shared.</li>
-          <li><b>Choose an official Meta partner</b> that offers Coexistence, so the app keeps working. Ask them: monthly fee, any fee for incoming messages, and whether they pass Meta’s events to our address.</li>
-          <li><b>Know before you connect:</b> linked devices are logged out once and must be linked again (WhatsApp for Windows is not supported), broadcast lists become read-only, and the app must be opened at least every 13 days.</li>
-          <li><b>Old chats:</b> choose not to share history. The CRM ignores old chats even if they are sent.</li>
-          <li><b>Address for events:</b> <code className="break-all">{project ? `https://${project}.supabase.co/functions/v1/wa-dispatch` : '(your receiver address)'}</code>. Fields: <b>messages</b> and <b>smb_message_echoes</b>.</li>
-          <li><b>Secrets,</b> typed by you only in {project ? <a className="font-semibold underline" target="_blank" rel="noreferrer" href={`https://supabase.com/dashboard/project/${project}/functions/secrets`}>Edge Function Secrets</a> : 'Edge Function Secrets'}: <code>WHATSAPP_VERIFY_TOKEN</code> and <code>WHATSAPP_APP_SECRET</code>. If the partner cannot sign events: <code>WHATSAPP_WEBHOOK_KEY</code>, at least 24 random characters, sent in the header <code>x-crm-key</code>.</li>
-        </ol>
+      <section id="chats" className="card flex scroll-mt-20 flex-wrap items-center gap-3 p-5 lg:col-span-2">
+        <div className="mr-auto min-w-0"><h2 className="text-lg font-semibold">Customer chats from +91 81206 94235</h2><p className="mt-1 text-sm text-muted">Set up and checked on its own page. This page is only for work alerts to your team.</p></div>
+        <Link href="/whatsapp/connect" className={button('secondary', 'sm')}>Open connection</Link>
       </section>
       <details className="card p-5 lg:col-span-2" open={v.provider === 'cloud_api'}>
         <summary className="mb-3 cursor-pointer font-semibold">Official WhatsApp Business API (optional; Meta charges per message)</summary>

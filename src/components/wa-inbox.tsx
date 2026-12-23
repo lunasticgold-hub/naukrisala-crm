@@ -1,14 +1,15 @@
 'use client'
 
-import { Check, ChevronLeft, ClipboardPaste, ExternalLink, Link2, MessageCircle, RotateCcw, Trash2, TriangleAlert, UserPlus } from 'lucide-react'
+import { Check, ChevronLeft, ClipboardPaste, ExternalLink, Link2, MessageCircle, RefreshCw, RotateCcw, Trash2, TriangleAlert, UserPlus } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { parsePhone, showPhone } from '@/lib/format'
 import { ago, shortWhen } from '@/lib/leads'
 import type { Result } from '@/lib/types'
-import { waDelete, waDone, waFindLeads, waLink, waList, waMakeLead, waOpen, waPaste, waReview, type WaOpen, type WaRow } from '@/lib/wa-actions'
+import { waDelete, waDone, waFindLeads, waLink, waList, waMakeLead, waOpen, waPaste, waResort, waReview, type WaOpen, type WaRow } from '@/lib/wa-actions'
 import { CATEGORY, classify, parsePaste, type Category, type Evidence } from '@/lib/wa-classify'
+import { STATE, type Conn } from '@/lib/wa-connect'
 import { Sheet, useToast } from './client'
 import { Avatar, button, Empty, Field, Input, inputClass, Pill } from './ui'
 import { WaReply } from './wa-reply'
@@ -19,6 +20,7 @@ const TONE: Record<Category, 'blue' | 'green' | 'amber' | 'grey'> = { admissions
 const SHORT: Record<Category, string> = { admissions: 'Admissions', student: 'Student support', jobs: 'Jobs', partner: 'Partners', unclear: 'Unclear' }
 const DEPT: Partial<Record<Category, string>> = { student: 'Operations & Student Success', jobs: 'Placement', partner: 'HR & Onboarding', admissions: 'Calling & Admissions' }
 
+export const From = ({ source }: { source: WaRow['source'] }) => <Pill tone={source === 'connected' ? 'green' : 'grey'}>{source === 'connected' ? 'Live WhatsApp' : 'Pasted chat'}</Pill>
 const byQuote = (list: Evidence[]) => [...new Set(list.map((e) => e.quote))].map((quote) => ({ quote, why: [...new Set(list.filter((e) => e.quote === quote).map((e) => e.why))].join(', ') }))
 const Why = ({ list }: { list: Evidence[] }) => list.length ? <ul className="space-y-1.5">{byQuote(list).map((e, i) => <li key={i} className="border-l-2 border-line pl-2.5 text-sm"><span className="break-words">“{e.quote}”</span> <span className="text-muted">· {e.why}</span></li>)}</ul> : <p className="text-sm text-muted">Nothing in the chat points to a category yet.</p>
 
@@ -33,12 +35,12 @@ export function WaPane({ id, me, onBack, onChange, onMoved, className = '' }: { 
   const run = (fn: () => Promise<Result & { id?: string }>) => go(async () => { const r = await fn(); toast(r); if (r?.ok) { if (r.id && r.id !== id) onMoved?.(r.id); else await load(); onChange?.() } })
   if (c === undefined) return <p className={`p-6 text-center text-muted ${className}`}>Loading…</p>
   if (!c) return <p className={`p-6 text-center text-muted ${className}`}>This chat is not available to you, or it was deleted.</p>
-  const changed = cat !== c.category || course !== (c.course ?? ''), staff = me.role !== 'caller', phone = c.phone && parsePhone(c.phone)
+  const changed = cat !== c.category || course !== (c.course ?? ''), toLead = c.needs_review && !changed && c.category === 'admissions' && !c.lead && Boolean(c.phone), staff = me.role !== 'caller', phone = c.phone && parsePhone(c.phone)
   return (
     <section aria-label={`WhatsApp chat with ${c.name}`} className={`flex min-w-0 flex-col ${className}`}>
       <header className="flex items-center gap-2 border-b border-line p-3">
         {onBack && <button onClick={onBack} aria-label="Back to chats" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-tint lg:hidden"><ChevronLeft size={20} /></button>}
-        <div className="mr-auto min-w-0"><p className="truncate font-semibold">{c.name}</p><p className="truncate text-xs text-muted">{c.phone ? showPhone(c.phone) : 'No phone number'} · {c.source === 'pasted' ? 'pasted by staff' : 'from WhatsApp'}</p></div>
+        <div className="mr-auto min-w-0"><p className="truncate font-semibold">{c.name}</p><p className="truncate text-xs text-muted">{c.phone ? showPhone(c.phone) : 'No phone number'}</p></div><span className="max-sm:hidden"><From source={c.source} /></span>
         <button disabled={busy} onClick={() => run(() => waDone(id, !c.done))} className={button('secondary', 'sm')}>{c.done ? <><RotateCcw size={16} /> Open again</> : <><Check size={16} /> Done</>}</button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[1fr_300px] lg:overflow-hidden">
@@ -49,6 +51,7 @@ export function WaPane({ id, me, onBack, onChange, onMoved, className = '' }: { 
           ))}
         </div>
         <div className="space-y-4 border-line p-4 max-lg:border-t lg:overflow-y-auto lg:border-l">
+          {c.pending && <div role="status" className="rounded-xl bg-warn-bg p-3 text-sm"><p className="font-medium text-warn">Classification pending. The message is saved, but it is not sorted yet.</p>{c.can_sort && <button disabled={busy} onClick={() => run(() => waResort(id))} className={button('secondary', 'sm') + ' mt-2'}><RefreshCw size={16} /> Try again</button>}</div>}
           {c.needs_review && <p role="status" className="flex gap-2 rounded-xl bg-warn-bg p-3 text-sm font-medium text-warn"><TriangleAlert size={18} className="shrink-0" /> Needs review: {c.review_reason ?? 'please check'}.</p>}
           <div>
             <h3 className="mb-1 text-sm font-semibold">Why {c.classified_by === 'staff' ? 'the rules noted this' : `“${CATEGORY[c.category]}”`}</h3>
@@ -57,7 +60,8 @@ export function WaPane({ id, me, onBack, onChange, onMoved, className = '' }: { 
           <div className="space-y-2">
             <label className="block text-sm font-semibold">Category<select value={cat} onChange={(e) => setCat(e.target.value as Category)} className={inputClass + ' mt-1 !h-11 font-normal'}>{CATS.map((k) => <option key={k} value={k}>{CATEGORY[k]}</option>)}</select></label>
             {cat === 'admissions' && <label className="block text-sm font-semibold">Course asked about<select value={course} onChange={(e) => setCourse(e.target.value)} className={inputClass + ' mt-1 !h-11 font-normal'}><option value="">Not stated</option>{c.courses.map((x) => <option key={x}>{x}</option>)}</select></label>}
-            {(changed || c.needs_review || !c.category_locked) && <button disabled={busy} onClick={() => run(() => waReview(id, cat, cat === 'admissions' ? course : ''))} className={button(changed || c.needs_review ? 'primary' : 'secondary', 'sm') + ' w-full'}><Check size={16} /> {changed ? 'Save my correction' : 'This is right'}</button>}
+            {toLead && <button disabled={busy} onClick={() => setSheet('lead')} className={button('primary', 'sm') + ' w-full'}><UserPlus size={16} /> Yes, create the lead</button>}
+            {(changed || c.needs_review || !c.category_locked) && <button disabled={busy} onClick={() => run(() => waReview(id, cat, cat === 'admissions' ? course : ''))} className={button((changed || c.needs_review) && !toLead ? 'primary' : 'secondary', 'sm') + ' w-full'}><Check size={16} /> {changed ? 'Save my correction' : 'This is right'}</button>}
             {c.category_locked && !changed && <p className="text-xs text-muted">Decided by staff. New messages will not change it.</p>}
             {DEPT[c.category] && !c.needs_review && <p className="text-xs text-muted">Sent to: {DEPT[c.category]}</p>}
           </div>
@@ -132,10 +136,11 @@ export function PasteChat({ courses, onClose, onSaved }: { courses: string[]; on
 }
 
 type Tab = 'todo' | 'review' | Category | 'done'
-export function WaInbox({ first, start, state, me, courses }: { first: WaRow[]; start: string | null; state: { paste: boolean; connected: boolean; last_event: string | null }; me: Me; courses: string[] }) {
+export function WaInbox({ first, start, state, conn, me, courses }: { first: WaRow[]; start: string | null; state: { paste: boolean }; conn: Conn | null; me: Me; courses: string[] }) {
   const router = useRouter(); const [list, setList] = useState(first); const [at, setAt] = useState<string | null>(start); const [tab, setTab] = useState<Tab>(first.some((x) => x.needs_review && !x.done) ? 'review' : 'todo'); const [paste, setPaste] = useState(false); const [n, setN] = useState(0)
+  const live = Boolean(conn && !['not_connected', 'in_progress'].includes(conn.state)), admin = me.role === 'admin'
   const load = useCallback(async () => { try { setList(await waList()) } catch {} }, [])
-  useEffect(() => { if (!state.connected) return; const t = setInterval(() => { if (!document.hidden) void load() }, 15000); return () => clearInterval(t) }, [state.connected, load])
+  useEffect(() => { if (!live) return; const t = setInterval(() => { if (!document.hidden) void load() }, 15000); return () => clearInterval(t) }, [live, load])
   useEffect(() => { if (start) setAt(start) }, [start]); useEffect(() => { setList(first) }, [first])
   const open = (id: string | null) => { setAt(id); setN((x) => x + 1); history.replaceState(null, '', id ? '/whatsapp?chat=' + id : '/whatsapp') }
   const inTab = (x: WaRow, t: Tab) => (t === 'done' ? x.done : t === 'review' ? x.needs_review && !x.done : !x.done && (t === 'todo' || (x.category === t && !x.needs_review)))
@@ -143,8 +148,10 @@ export function WaInbox({ first, start, state, me, courses }: { first: WaRow[]; 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <p className="mr-auto min-w-0 text-sm text-muted">{state.connected ? `Connected. Last message received ${state.last_event ? ago(state.last_event) : 'never'}.` : <>Not connected to WhatsApp yet. Chats come in through Paste chat.{me.role === 'admin' && <> <Link href="/settings/whatsapp#chats" className="font-semibold text-blue-text underline">How to connect</Link></>}</>}</p>
-        {state.paste && <button onClick={() => setPaste(true)} className={button('primary', 'sm')}><ClipboardPaste size={18} /> Paste chat</button>}
+        <div className="mr-auto flex min-w-0 flex-wrap items-center gap-2 text-sm">{conn && <Pill tone={STATE[conn.state].tone}>{STATE[conn.state].label}</Pill>}{conn?.paused && <Pill tone="amber">Paused</Pill>}
+          <span className="text-muted">{conn?.state === 'connected' ? `Last message received ${conn.last_event ? ago(conn.last_event) : 'never'}.` : conn?.state === 'awaiting_test' ? 'Waiting for the first real message.' : conn?.state === 'needs_attention' ? (admin ? 'Live chats may be missing.' : 'Live chats may be missing. The Admin was told.') : 'Chats come in through Paste chat.'}</span></div>
+        {admin && conn && <Link href="/whatsapp/connect" className={button(live && conn.state !== 'needs_attention' ? 'secondary' : 'primary', 'sm')}><Link2 size={18} /> {conn.state === 'connected' ? 'Connection' : conn.state === 'needs_attention' ? 'Reconnect' : conn.state === 'not_connected' ? 'Connect WhatsApp' : 'Continue setup'}</Link>}
+        {state.paste && <button onClick={() => setPaste(true)} className={button(admin ? 'secondary' : 'primary', 'sm')}><ClipboardPaste size={18} /> Paste chat</button>}
       </div>
       {!list.length ? <Empty icon={<MessageCircle size={28} />} title="No chats yet" text={state.paste ? 'Copy a conversation in WhatsApp and paste it here. The CRM shows what the person wants and finds or creates the lead.' : 'Chats sent to your department appear here.'} /> : (
         <div className="card overflow-hidden lg:grid lg:h-[calc(100dvh-14rem)] lg:min-h-[480px] lg:grid-cols-[300px_1fr]">
@@ -153,7 +160,7 @@ export function WaInbox({ first, start, state, me, courses }: { first: WaRow[]; 
             <ul className="min-h-0 flex-1 divide-y divide-line lg:overflow-y-auto">
               {shown.map((x) => <li key={x.id}><button onClick={() => open(x.id)} aria-current={x.id === at || undefined} className={`flex w-full items-start gap-3 px-3 py-3 text-left hover:bg-tint/60 ${x.id === at ? 'bg-tint' : ''}`}><Avatar name={x.name} size={38} />
                 <span className="min-w-0 flex-1"><span className="flex items-baseline gap-2"><span className="truncate font-semibold">{x.name}</span><span className="ml-auto shrink-0 text-xs text-muted">{x.last_message_at && ago(x.last_message_at)}</span></span>
-                  <span className="line-clamp-2 text-sm text-muted">{x.summary}</span><span className="mt-1 flex flex-wrap gap-1.5"><Pill tone={TONE[x.category]}>{SHORT[x.category]}</Pill>{x.course && <Pill tone="grey">{x.course}</Pill>}{x.needs_review && <Pill tone="amber">Review</Pill>}{x.is_spam && <Pill tone="red">Spam?</Pill>}</span></span></button></li>)}
+                  <span className="line-clamp-2 text-sm text-muted">{x.summary}</span><span className="mt-1 flex flex-wrap gap-1.5"><From source={x.source} />{x.pending ? <Pill tone="amber">Classification pending</Pill> : <Pill tone={TONE[x.category]}>{SHORT[x.category]}</Pill>}{x.course && <Pill tone="grey">{x.course}</Pill>}{x.needs_review && <Pill tone="amber">Review</Pill>}{x.is_spam && <Pill tone="red">Spam?</Pill>}</span></span></button></li>)}
               {!shown.length && <li className="p-6 text-center text-sm text-muted">Nothing here.</li>}
             </ul>
           </div>

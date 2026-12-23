@@ -11,7 +11,7 @@ const config: NextConfig = {
         { key: 'Referrer-Policy', value: 'same-origin' },
         { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
       ],
-    }]
+    }, { source: '/whatsapp/connect', headers: [{ key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' }] }] // Meta's setup window checks which site opened it
   },
 }
 export default config

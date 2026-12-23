@@ -1,17 +1,15 @@
-// NaukriSala CRM: receives customer chats (official WhatsApp Business Platform) and sends work alerts to staff.
-// Secrets live only in Supabase → Edge Functions → Secrets: WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET, and WHATSAPP_WEBHOOK_KEY if a provider passes on Meta's events.
+// NaukriSala CRM: sends work alerts to staff. Customer chats are handled by wa-intake, which cannot send.
+// Secrets live only in Supabase → Edge Functions → Secrets: WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET.
 // POST {}            → sends queued messages (max 1 per second)
 // POST {action:"status"} → checks the connection, saves a masked number
 // GET  ?hub.*        → Meta webhook verification;  POST from Meta → delivery receipts
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { classify } from './classify.ts' // same file as src/lib/wa-classify.ts
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 const TOKEN = Deno.env.get('WHATSAPP_TOKEN') ?? ''
 const PHONE = Deno.env.get('WHATSAPP_PHONE_NUMBER_ID') ?? ''
 const VERIFY = Deno.env.get('WHATSAPP_VERIFY_TOKEN') ?? ''
 const APP_SECRET = Deno.env.get('WHATSAPP_APP_SECRET') ?? ''
-const HOOK_KEY = Deno.env.get('WHATSAPP_WEBHOOK_KEY') ?? '' // a provider that cannot sign sends this in the header x-crm-key
 const same = (a: string, b: string) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ (b.charCodeAt(i) || 0); return d === 0 }
 async function signed(raw: string, sig: string | null) {
   if (!APP_SECRET || !sig?.startsWith('sha256=')) return false
@@ -32,33 +30,6 @@ async function status() {
     : { connected: false, reason: 'error', error: String(b?.error?.message ?? r.status).slice(0, 200) }
   await db.rpc('wa_set_status', { p: s })
   return s
-}
-
-// Customer chats are only received and sorted here. This function has no code that answers a customer.
-// deno-lint-ignore no-explicit-any
-function text(m: any) {
-  const t = m[m.type] ?? {}
-  const LABEL: Record<string, string> = { image: 'Photo', video: 'Video', audio: 'Voice message', document: 'File', sticker: 'Sticker', location: 'Location', contacts: 'Contact card' }
-  if (m.type === 'text') return t.body
-  if (m.type === 'button') return t.text
-  if (m.type === 'interactive') return t.button_reply?.title ?? t.list_reply?.title ?? '[Reply]'
-  return `[${LABEL[m.type] ?? 'Message type not supported here'}${t.filename ? ': ' + t.filename : ''}]${t.caption ? ' ' + t.caption : ''}`
-}
-// deno-lint-ignore no-explicit-any
-async function receive(v: any) {
-  const save = async (p: Record<string, unknown>) => {
-    const { data, error } = await db.rpc('wa_incoming', { p }); if (error) throw new Error('save failed ' + error.code)
-    if (!data?.conv || data.upto <= data.done_upto) return
-    const { error: e } = await db.rpc('wa_classified', { p_conv: data.conv, p_result: classify(data.messages, { enrolled: data.enrolled, courses: data.courses }), p_upto: data.upto }); if (e) throw new Error('sorting failed ' + e.code)
-  }
-  const SKIP = ['reaction', 'system', 'unsupported', 'edit', 'revoke']
-  for (const m of v?.messages ?? []) {
-    if (SKIP.includes(m.type) || m.group_id) continue
-    const id = m.from_user_id ?? null, who = v.contacts?.find((c: { wa_id?: string; user_id?: string }) => (m.from && c.wa_id === m.from) || (id && c.user_id === id))
-    await save({ id: m.id, number: m.from, sender_id: id, name: who?.profile?.name, kind: m.type, text: text(m), ts: m.timestamp })
-  }
-  for (const m of v?.message_echoes ?? []) if (!SKIP.includes(m.type)) await save({ id: m.id, number: m.to, sender_id: m.to_user_id, direction: 'out', kind: m.type, text: text(m), ts: m.timestamp })
-  for (const s of v?.statuses ?? []) await db.rpc('wa_status_update', { p_provider_id: s.id, p_status: s.status })
 }
 
 async function send() {
@@ -91,11 +62,9 @@ Deno.serve(async (req) => {
   }
   const raw = await req.text()
   let b: any = {}; try { b = JSON.parse(raw || '{}') } catch { /* empty */ }
-  if (b?.object === 'whatsapp_business_account') { // messages and delivery receipts from Meta, accepted only with a valid signature
-    const key = req.headers.get('x-crm-key')
-    if (!(await signed(raw, req.headers.get('x-hub-signature-256'))) && !(HOOK_KEY.length >= 24 && key && same(key, HOOK_KEY))) return json({ ok: false }, 401)
-    try { for (const e of b.entry ?? []) for (const c of e.changes ?? []) if (['messages', 'smb_message_echoes'].includes(c.field) && (!PHONE || c.value?.metadata?.phone_number_id === PHONE)) await receive(c.value) }
-    catch (e) { console.error('receive', String(e)); return json({ ok: false }, 500) } // Meta sends it again; repeats are ignored
+  if (b?.object === 'whatsapp_business_account') { // delivery receipts of staff alerts, accepted only with a valid signature
+    if (!(await signed(raw, req.headers.get('x-hub-signature-256')))) return json({ ok: false }, 401)
+    for (const e of b.entry ?? []) for (const c of e.changes ?? []) for (const s of c.value?.statuses ?? []) await db.rpc('wa_status_update', { p_provider_id: s.id, p_status: s.status })
     return json({ ok: true })
   }
   if (b?.action === 'status') return json(await status())
