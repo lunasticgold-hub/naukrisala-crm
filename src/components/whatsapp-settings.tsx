@@ -43,17 +43,17 @@ export function WhatsAppSettings({ s, status, daily, log, myNumber, myId, projec
         <div className="flex flex-wrap items-center gap-3">
           {status.connected ? <CircleCheck size={28} className="text-ok" aria-hidden /> : <CircleDashed size={28} className="text-muted" aria-hidden />}
           <div className="mr-auto min-w-0"><p className="text-lg font-semibold">{status.connected ? `Connected as ${status.number}` : 'Not connected'}</p>
-            <p className="text-sm text-muted">{status.connected ? `${status.name ?? 'WhatsApp Business'} · official Cloud API${status.quality ? ` · quality ${status.quality}` : ''}` : status.reason === 'error' ? `Error: ${status.error}` : 'In-app notifications work now. WhatsApp starts as soon as the keys below are added.'}{status.checked_at && ` · checked ${shortWhen(status.checked_at)}`}</p></div>
+            <p className="text-sm text-muted">{status.connected ? `${status.name ?? 'WhatsApp Business'} · official Cloud API${status.quality ? ` · quality ${status.quality}` : ''}` : status.reason === 'error' ? `Error: ${status.error}` : 'Add the keys below. New WhatsApp messages then become leads, and the team replies from the WhatsApp screen in the CRM.'}{status.checked_at && ` · checked ${shortWhen(status.checked_at)}`}</p></div>
           <button disabled={busy} onClick={() => run(waCheck)} className={button('secondary', 'sm')}><RefreshCw size={16} /> Check connection</button>
         </div>
         {!status.connected && (
           <details className="mt-4 rounded-xl border border-line p-4" open>
             <summary className="cursor-pointer font-semibold">How to connect (about 20 minutes, one time)</summary>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
-              <li>Open <b>business.facebook.com</b> → WhatsApp Manager → add the number that will send alerts (a number not used in the WhatsApp app). Verify it by SMS.</li>
+              <li>Open <b>business.facebook.com</b> → WhatsApp Manager → add the number leads write to, and verify it. Added this direct way, the number stops working in the WhatsApp app on the phone. To keep the app as well, the number must be connected through a Meta partner.</li>
               <li>In <b>developers.facebook.com</b> → your app → WhatsApp → API setup: copy the <b>Phone number ID</b>, and create a <b>permanent access token</b> (System user → Generate token → whatsapp_business_messaging).</li>
               <li>Add them in Supabase, never in chat: {project ? <a className="font-semibold underline" target="_blank" rel="noreferrer" href={`https://supabase.com/dashboard/project/${project}/functions/secrets`}>Edge Function Secrets</a> : 'Edge Function Secrets'} → <code>WHATSAPP_TOKEN</code>, <code>WHATSAPP_PHONE_NUMBER_ID</code>, plus any long random text as <code>WHATSAPP_VERIFY_TOKEN</code> and your app secret as <code>WHATSAPP_APP_SECRET</code>.</li>
-              <li>For delivery ticks: in the Meta app → WhatsApp → Configuration → Webhook URL <code className="break-all">{project ? `https://${project}.supabase.co/functions/v1/wa-dispatch` : '(your sender address)'}</code>, the same verify token, subscribe to <b>messages</b>.</li>
+              <li>To receive messages: in the Meta app → WhatsApp → Configuration → Webhook URL <code className="break-all">{project ? `https://${project}.supabase.co/functions/v1/wa-dispatch` : '(your sender address)'}</code>, the same verify token, subscribe to <b>messages</b> (and <b>smb_message_echoes</b> if the phone app stays in use).</li>
               <li>Messages to people who have not messaged your number in 24 hours need <b>approved templates</b>: create them in WhatsApp Manager, then type their names below.</li>
               <li>Tap <b>Check connection</b>, then <b>Send test message</b>.</li>
             </ol>

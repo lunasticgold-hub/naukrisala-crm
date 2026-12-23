@@ -173,6 +173,9 @@ Settings → Website leads → **Make key**, then use the form code shown there 
 limits each IP to 15 posts in 10 minutes, never creates a duplicate mobile number, and accepts an `idempotency_key` so a retried
 post is not counted twice. Leads added in the app without internet wait on the phone and are sent on reconnect.
 
+### WhatsApp chats with leads
+Uses Meta's official Cloud API through the `wa-dispatch` function (keys only in Supabase Edge Function Secrets; steps in Settings → WhatsApp). A new number becomes a lead with source WhatsApp; the chat is on the WhatsApp screen and on the lead. Replies are typed by a person, only within 24 hours of the lead's last message (Meta's rule). Photos, files and voice notes are shown as a label only. Meta allows 1,000 free replies per number each month in India, then charges per message. Tests: `node tests/whatsapp.mjs`.
+
 ### Backup and restore
 - **WhatsApp session:** saved encrypted on the server and in the database every day. Restore needs the same `SESSION_SECRET`: keep a copy of `worker/deploy/.env` somewhere safe (not in chat).
 - **Recordings and settings:** `bash worker/deploy/backup.sh` makes a dated archive; copy it off the server with `scp`. Restore: `docker compose down`, unpack into `worker/deploy`, `docker compose up -d`.

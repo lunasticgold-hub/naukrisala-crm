@@ -73,7 +73,7 @@ export const COMMENT_NEEDED: Partial<Record<Outcome, string>> = { call_later: 'W
 export const COMMENT_CHIPS = ['Call tomorrow', 'Fee concern', 'Parent to decide', 'Demo link sent', 'Wrong person', 'Already joined elsewhere']
 export const outcomeLabel = (o: string) => OUTCOMES.find((x) => x.key === o)?.label ?? o
 
-export const SOURCES = ['Website Popup', 'Counselling Form', 'Contact Form', 'Chat', 'Call-back', 'Meta Ad', 'Google Ad', 'WhatsApp', 'Referral', 'Walk-in', 'CSV Import', 'Manual']
+export const SOURCES = ['Website Popup', 'Demo Sign-up', 'Counselling Form', 'Contact Form', 'Chat', 'Call-back', 'Meta Ad', 'Google Ad', 'WhatsApp', 'Referral', 'Walk-in', 'CSV Import', 'Manual']
 export const LOST_REASONS = ['Fees too high', 'Joined another course', 'Got a job', 'Not the right course', 'No response for long', 'Not eligible', 'Just exploring', 'Other']
 export const TASK_TYPES = ['Call Follow-up', 'Demo Booking', 'Demo Reminder', 'Payment Follow-up', 'Document Collection', 'Lead Research', 'Content', 'Operations', 'Other']
 export const PRIORITY = { hot: { label: 'Hot', cls: 'text-red-700 dark:text-red-300' }, warm: { label: 'Warm', cls: 'text-amber-700 dark:text-amber-300' }, cold: { label: 'Cold', cls: 'text-slate-500 dark:text-slate-400' } }

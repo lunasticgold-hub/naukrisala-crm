@@ -12,12 +12,13 @@ import { DueText, PriorityTag, StagePill } from './lead-bits'
 import { CallComment } from './comment-box'
 import { AddTask, Disposition, NoteBox, Script, StageSheet, WhatsAppSheet } from './lead-forms'
 import { useBrain } from './brain-chat'
+import { WaChat } from './wa-inbox'
 import { DeleteSheet } from './trash-ui'
 import { Avatar, button, Field, Input, inputClass, Pill } from './ui'
 
 type Person = { id: string; full_name: string; role: string; is_active: boolean }
 type Me = { id: string; role: string; name: string }
-const TABS = ['Timeline', 'Calls', 'Tasks', 'Notes'] as const
+const TABS = ['Timeline', 'Calls', 'WhatsApp', 'Tasks', 'Notes'] as const
 const ICON: Record<string, typeof Phone> = { call: PhoneCall, note: StickyNote, task: ClipboardList, whatsapp: MessageCircle, assigned: UserRound, stage: ArrowRightLeft, demo: CalendarPlus, created: ListPlus, import: ListPlus, edit: Pencil, payment: Check }
 
 export function LeadPage({ lead, calls, tasks, acts, people, directory, templates, script, courses, me }: { lead: Lead; calls: Call[]; tasks: Task[]; acts: Activity[]; people: Person[]; directory: { id: string; full_name: string; role: string }[]; templates: Template[]; script: string; courses: string[]; me: Me }) {
@@ -82,9 +83,9 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
           <Script text={script} lead={lead} me={me.name} />
         </aside>
 
-        <section>
+        <section className="min-w-0">
           <div role="tablist" className="scrollbar-none mb-3 flex gap-1 overflow-x-auto rounded-xl bg-line/50 p-1">
-            {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-10 flex-1 shrink-0 rounded-lg px-3 text-sm font-semibold ${tab === t ? 'bg-surface shadow-card' : 'text-muted'}`}>{t}{t === 'Calls' ? ` ${calls.length}` : t === 'Tasks' ? ` ${tasks.filter((x) => !['completed', 'cancelled'].includes(x.status)).length}` : ''}</button>)}
+            {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-10 flex-1 shrink-0 whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${tab === t ? 'bg-surface shadow-card' : 'text-muted'}`}>{t}{t === 'Calls' ? ` ${calls.length}` : t === 'Tasks' ? ` ${tasks.filter((x) => !['completed', 'cancelled'].includes(x.status)).length}` : ''}</button>)}
           </div>
           {tab === 'Timeline' && (
             <>
@@ -119,6 +120,7 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
               {!calls.length && <li className="card p-5 text-center text-sm text-muted">No calls yet. Tap Call to start.</li>}
             </ul>
           )}
+          {tab === 'WhatsApp' && <WaChat key={lead.mobile} mobile={lead.mobile} name={n} leadId={lead.id} className="card h-[520px]" />}
           {tab === 'Tasks' && (
             <>
               <button onClick={() => setOpen('task')} className={button('secondary', 'sm') + ' mb-3'}><ListPlus size={18} /> Add task</button>

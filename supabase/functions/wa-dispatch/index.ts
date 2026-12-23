@@ -16,7 +16,7 @@ async function signed(raw: string, sig: string | null) {
   const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(raw)))
   return [...mac].map((x) => x.toString(16).padStart(2, '0')).join('') === sig.slice(7)
 }
-const GRAPH = 'https://graph.facebook.com/v21.0'
+const GRAPH = Deno.env.get('WHATSAPP_GRAPH_URL') ?? 'https://graph.facebook.com/v21.0'
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, authorization, apikey' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'content-type': 'application/json' } })
 const mask = (n: string) => n.replace(/^(\+?\d{2})\d+(\d{2})$/, '$1 ••••• •••$2')
@@ -29,6 +29,42 @@ async function status() {
     : { connected: false, reason: 'error', error: String(b?.error?.message ?? r.status).slice(0, 200) }
   await db.rpc('wa_set_status', { p: s })
   return s
+}
+
+// Messages from leads (and messages sent by hand from the phone app) go to the CRM inbox.
+// deno-lint-ignore no-explicit-any
+function text(m: any) {
+  const t = m[m.type] ?? {}
+  const LABEL: Record<string, string> = { image: 'Photo', video: 'Video', audio: 'Voice message', document: 'File', sticker: 'Sticker', location: 'Location', contacts: 'Contact card' }
+  if (m.type === 'text') return t.body
+  if (m.type === 'button') return t.text
+  if (m.type === 'interactive') return t.button_reply?.title ?? t.list_reply?.title ?? '[Reply]'
+  return `[${LABEL[m.type] ?? 'Message type not supported here'}${t.filename ? ': ' + t.filename : ''}]${t.caption ? ' ' + t.caption : ''}`
+}
+// deno-lint-ignore no-explicit-any
+async function receive(v: any) {
+  const save = async (p: Record<string, unknown>) => { const { error } = await db.rpc('wa_incoming', { p }); if (error) throw new Error(error.message) }
+  for (const m of v?.messages ?? []) {
+    if (['reaction', 'system', 'unsupported', 'edit', 'revoke'].includes(m.type)) continue
+    await save({ id: m.id, number: m.from, name: v.contacts?.find((c: { wa_id: string }) => c.wa_id === m.from)?.profile?.name, kind: m.type, text: text(m), ts: m.timestamp, ad_url: m.referral?.source_url })
+  }
+  for (const m of v?.message_echoes ?? []) if (!['reaction', 'system', 'unsupported', 'edit', 'revoke'].includes(m.type)) await save({ id: m.id, number: m.to, direction: 'out', kind: m.type, text: text(m), ts: m.timestamp })
+  for (const s of v?.statuses ?? []) {
+    await db.rpc('wa_status_update', { p_provider_id: s.id, p_status: s.status })
+    await db.rpc('wa_chat_status', { p_provider_id: s.id, p_status: s.status, p_error: s.errors?.[0]?.title ?? null })
+  }
+}
+async function sendChats() {
+  if (!TOKEN || !PHONE) return 0
+  const { data } = await db.rpc('wa_chat_claim', { p_limit: 20 }); let n = 0
+  for (const m of data ?? []) {
+    try {
+      const r = await fetch(`${GRAPH}/${PHONE}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to: String(m.mobile).replace(/\D/g, ''), type: 'text', text: { body: m.body, preview_url: true } }) })
+      const b = await r.json().catch(() => ({}))
+      await db.rpc('wa_chat_report', { p_id: m.id, p_ok: r.ok, p_provider_id: b?.messages?.[0]?.id ?? null, p_error: r.ok ? null : String(b?.error?.message ?? `HTTP ${r.status}`) }); if (r.ok) n++
+    } catch (e) { await db.rpc('wa_chat_report', { p_id: m.id, p_ok: false, p_error: String(e).slice(0, 200) }) }
+  }
+  return n
 }
 
 async function send() {
@@ -61,11 +97,13 @@ Deno.serve(async (req) => {
   }
   const raw = await req.text()
   let b: any = {}; try { b = JSON.parse(raw || '{}') } catch { /* empty */ }
-  if (b?.object === 'whatsapp_business_account') { // delivery receipts from Meta, accepted only with a valid signature
+  if (b?.object === 'whatsapp_business_account') { // messages and delivery receipts from Meta, accepted only with a valid signature
     if (!(await signed(raw, req.headers.get('x-hub-signature-256')))) return json({ ok: false }, 401)
-    for (const e of b.entry ?? []) for (const c of e.changes ?? []) for (const s of c.value?.statuses ?? []) await db.rpc('wa_status_update', { p_provider_id: s.id, p_status: s.status })
+    try { for (const e of b.entry ?? []) for (const c of e.changes ?? []) if (['messages', 'smb_message_echoes'].includes(c.field) && (!PHONE || c.value?.metadata?.phone_number_id === PHONE)) await receive(c.value) }
+    catch (e) { console.error('receive', String(e)); return json({ ok: false }, 500) } // Meta sends it again; repeats are ignored
     return json({ ok: true })
   }
   if (b?.action === 'status') return json(await status())
-  return json(await send())
+  const chats = await sendChats()
+  return json({ ...(await send()), chats })
 })

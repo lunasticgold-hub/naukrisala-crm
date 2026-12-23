@@ -15,5 +15,6 @@ export default async function Layout({ children }: { children: React.ReactNode }
     me.role === 'admin' ? client.from('tasks').select('id', { count: 'exact', head: true }).eq('approval_status', 'pending') : Promise.resolve({ count: 0 }),
   ])
   const { data: calling } = me.role === 'caller' ? await client.rpc('in_calling_me') : { data: true }
-  return <Shell me={me} people={(people ?? []) as { id: string; full_name: string; role: 'admin' | 'manager' | 'caller' }[]} calling={Boolean(calling)} unread={unread ?? 0} pending={pending ?? 0} collapsed={(await cookies()).get('crm_sidebar')?.value === 'closed'}>{children}</Shell>
+  const { data: wa } = calling ? await client.rpc('wa_inbox_state') : { data: null }
+  return <Shell wa={wa as { on: boolean; waiting: number } | null} me={me} people={(people ?? []) as { id: string; full_name: string; role: 'admin' | 'manager' | 'caller' }[]} calling={Boolean(calling)} unread={unread ?? 0} pending={pending ?? 0} collapsed={(await cookies()).get('crm_sidebar')?.value === 'closed'}>{children}</Shell>
 }

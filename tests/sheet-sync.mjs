@@ -26,7 +26,7 @@ check('All rows marked done', popup.props.LAST_ROW === '5', popup.props)
 popup.props.LAST_ROW = '2'; popup.g.sendNewLeads(); check('Sending again makes no duplicate', sql(`select count(*) from leads where mobile like '%98123000%'`) === '2')
 const demo = sheet(['Timestamp', 'What do you expect to learn from this demo class?', 'What is your main career goal?', 'Name ', 'WhatsApp Number ', 'Email Address  ', 'What is your current educational qualification?  ', 'Where did you hear about NaukriSala?  ', 'Please mention your previous work experience (all) and last drawn CTC '], [])
 demo.g.setup(); demo.data.push(['5', '', '', 'Demo Person', '9812300004', 'd@example.com', 'Graduate', 'Instagram', 'Fresher']); demo.g.sendNewLeads()
-check('Demo sign-up sheet (titles with extra spaces) works', sql(`select source||'|'||(notes like '%Instagram%') from leads where mobile like '%9812300004'`) === 'Counselling Form|true')
+check('Demo sign-up sheet (titles with extra spaces) works', sql(`select source||'|'||(notes like '%Instagram%') from leads where mobile like '%9812300004'`) === 'Demo Sign-up|true')
 const bad = sheet(['Timestamp', 'Name', 'Phone number'], [], 'wrong'); bad.g.setup(); bad.data.push(['6', 'X Y', '9812300005']); let msg = ''; try { bad.g.sendNewLeads() } catch (e) { msg = e.message }
 check('Wrong key: clear error, row kept for later', /did not accept the key/.test(msg) && bad.props.LAST_ROW === '1', [msg, bad.props])
 process.exit(failed ? 1 : 0)

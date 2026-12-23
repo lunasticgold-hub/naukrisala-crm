@@ -33,7 +33,7 @@ function sendNewLeads() {
       if (mobile && name) {
         const r = UrlFetchApp.fetch(CRM, { method: 'post', contentType: 'application/json', headers: { 'x-api-key': key }, muteHttpExceptions: true, payload: JSON.stringify({
           full_name: name.slice(0, 80), mobile: mobile, email: get('email', 'email address'), course: get('course', 'program of interest'), notes: extra, source_url: get('page url'),
-          source: get('source').toLowerCase().indexOf('call back') >= 0 ? 'Call-back' : heads.indexOf('page url') >= 0 ? 'Website Popup' : 'Counselling Form',
+          source: get('source').toLowerCase().indexOf('call back') >= 0 ? 'Call-back' : heads.indexOf('page url') >= 0 ? 'Website Popup' : heads.some((h) => h.indexOf('demo class') >= 0) ? 'Demo Sign-up' : 'Counselling Form',
           idempotency_key: (get('timestamp') + '|' + mobile).slice(0, 80) }) })
         const code = r.getResponseCode()
         if (code === 401) throw new Error('The CRM did not accept the key. Make a new key in the CRM and update CRM_KEY.')
