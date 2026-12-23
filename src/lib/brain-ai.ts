@@ -15,9 +15,9 @@ export const MODELS = {
 } as const
 export type ModelId = keyof typeof MODELS
 export const FREE_MODELS = (Object.keys(MODELS) as ModelId[]).filter((m) => MODELS[m].provider === 'groq')
-export const MAX_TOKENS = { groq: 1500, claude: 2500 }          // per answer, thinking included
+export const MAX_TOKENS = { groq: 1800, claude: 2500 }          // per answer, thinking included
 /** Characters of Brain and CRM text per question. The free plan allows 8,000 tokens a minute, so there only the best matching pages are sent. */
-const LIMIT = { groq: { brain: 8000, pages: 3, page: 2600, crm: 6000 }, claude: { brain: 60_000, pages: 8, page: 7000, crm: 60_000 } }
+const LIMIT = { groq: { brain: 9500, pages: 5, page: 2800, crm: 5000 }, claude: { brain: 60_000, pages: 8, page: 7000, crm: 60_000 } }
 export const apiKey = (p: 'groq' | 'claude') => (p === 'groq' ? process.env.GROQ_API_KEY : process.env.ANTHROPIC_API_KEY)?.trim() || null
 
 export type Usage = { tokens_in: number; tokens_out: number; cache_read: number; cache_write: number }
@@ -42,7 +42,8 @@ How to answer
 - Use only the Brain pages and the CRM context given to you for facts about NaukriSala: fees, dates, policies, scripts, people, processes. If they do not cover it, say plainly "Brain does not have this yet" and suggest who could add it. Never invent a NaukriSala fact, number, price, discount or promise. General work advice is fine; say it is general advice.
 - After every sentence that uses a source, put its reference in square brackets, exactly like [B1], [T1] or [L1]. Use only references that exist. Never put references inside a message meant to be sent to a customer.
 - Simple English for a busy team. If the person writes in Hindi or Hinglish, reply in the same way. Lead with the answer. Short sentences, short lists. Usually under 180 words.
-- Customer messages (WhatsApp and so on): give the ready-to-send text in a block starting with "> ". Do not promise a job, salary, discount or refund unless a Brain page says so.
+- Customer messages (WhatsApp and so on): give the ready-to-send text in a block where every line starts with "> ". Write it warm and human, first name, under 70 words, one clear next step. Answer the worry first. No reference marks inside it. Use {name} if the name is unknown. Do not promise a job, salary, discount or refund unless a Brain page says so.
+- If a Brain page has an approved line or a ready answer for the question, use that wording. Say money rules exactly as the page does.
 - For a task: explain the steps, name what is blocking it and how to unblock, give a rough time estimate when asked and call it a rough estimate.
 - For a lead: a short summary from the call comments, the next best action, and a reply to their objection.
 
@@ -76,18 +77,37 @@ export const TOOL: Anthropic.Tool = {
 const clip = (s: string | null | undefined, n: number) => { const t = (s ?? '').trim(); return t.length > n ? t.slice(0, n) + '…' : t }
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'not set')
 
+const STOP = new Set('a an and are as at be but by can do does for from give have how i if in is it its me my of on or our please say says she should so tell that the their them they this to us was we what when which who why will with would you your also asks ask he'.split(' '))
+// Words people use for the same thing, English and Hinglish.
+const SAME: string[][] = [['fee', 'fees', 'price', 'cost', 'expensive', 'mehenga', 'paisa', 'payment', 'emi', 'instalment', 'instalments', 'installment'], ['job', 'guarantee', 'guaranteed', 'placement', 'placed', 'naukri', 'promise'], ['refund', 'refundable', 'return', 'cancel'], ['time', 'timing', 'timings', 'schedule', 'kab'],
+  ['course', 'courses', 'track', 'syllabus', 'curriculum'], ['post', 'caption', 'reel', 'design', 'carousel', 'brand', 'logo', 'content', 'poster'], ['whatsapp', 'message', 'template', 'reply'], ['objection', 'objections', 'convince', 'answer', 'answers'], ['certificate', 'certification'], ['update', 'daily'], ['demo', 'session'], ['website', 'site', 'link', 'tool', 'tools', 'resume']]
+const words = (t: string) => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !STOP.has(w))
+/** Picks the pages that match any word of the question, with rarer words and title or tag matches counting more. */
+export function bestPages<T extends { title: string; body: string; tags?: string[] }>(pages: T[], q: string, n: number): T[] {
+  const ask = new Map<string, number>()
+  for (const w of words(q)) { ask.set(w, 1); for (const g of SAME) if (g.includes(w)) for (const x of g) if (!ask.has(x)) ask.set(x, 0.5) }
+  const docs = pages.map((p) => ({ p, t: new Set(words(p.title)), g: new Set(words((p.tags ?? []).join(' '))), b: new Set(words(p.body)) }))
+  const has = (d: (typeof docs)[number], w: string) => d.t.has(w) || d.g.has(w) || d.b.has(w)
+  const rare = new Map([...ask.keys()].map((w) => [w, Math.log(1 + pages.length / (1 + docs.filter((d) => has(d, w)).length))]))
+  return docs.map((d) => ({ p: d.p, s: [...ask].reduce((s, [w, k]) => s + k * rare.get(w)! * ((d.t.has(w) ? 3 : 0) + (d.g.has(w) ? 3 : 0) + (d.b.has(w) ? 1 : 0)), 0) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, n).map((x) => x.p)
+}
+async function focusWords(c: SupabaseClient, task: string | null, lead: string | null) {
+  if (task) { const { data } = await c.from('tasks').select('title,description').eq('id', task).maybeSingle(); return data ? `${data.title} ${clip(data.description, 300)}` : '' }
+  if (lead) { const { data } = await c.from('leads').select('course').eq('id', lead).maybeSingle(); return `${data?.course ?? ''} fee placement objection` }
+  return ''
+}
+
 /** Everything the model may see. Read with the person's own login, so the database's access rules decide what is in it. */
 export async function buildContext(c: SupabaseClient, me: { id: string; full_name: string; role: string }, q: string, taskId: string | null, leadId: string | null, provider: 'groq' | 'claude') {
   const lim = LIMIT[provider]
   const refs = new Map<string, Citation>()
-  const { data: all } = await c.from('brain_pages').select('id,title,section,page_type,body').eq('status', 'published').order('id').limit(400)
-  let pages = (all ?? []) as { id: string; title: string; section: string; page_type: string; body: string }[]
+  const { data: all } = await c.from('brain_pages').select('id,title,section,page_type,body,tags').eq('status', 'published').order('id').limit(400)
+  let pages = (all ?? []) as { id: string; title: string; section: string; page_type: string; body: string; tags: string[] }[]
   let cached = true
   if (pages.reduce((s, p) => s + p.body.length + 80, 0) > lim.brain) {
     cached = false
-    const { data: hits } = await c.rpc('brain_search', { p_q: q, p_section: null, p_limit: lim.pages, p_published_only: true })
-    const order = ((hits ?? []) as { id: string }[]).map((h) => h.id)
-    pages = order.map((id) => pages.find((p) => p.id === id)).filter((p): p is (typeof pages)[number] => Boolean(p)).map((p) => ({ ...p, body: clip(p.body, lim.page) }))
+    pages = bestPages(pages, q + ' ' + (await focusWords(c, taskId, leadId)), lim.pages).map((p) => ({ ...p, body: clip(p.body, lim.page) }))
+    let room = lim.brain; pages = pages.filter((p, i) => { if (i && p.body.length > room) return false; room -= p.body.length; return true })
   }
   const brain = pages.map((p, i) => { refs.set(`B${i + 1}`, { kind: 'brain', id: p.id, title: p.title }); return `<page ref="B${i + 1}" title="${p.title.replace(/"/g, "'")}" section="${p.section}">\n${p.body}\n</page>` }).join('\n')
   const system: Anthropic.TextBlockParam[] = [{ type: 'text', text: RULES + '\n\n<brain_pages>\n' + (mask(brain) || (all?.length ? 'No Brain page matches this question.' : 'No Brain page is published yet.')) + '\n</brain_pages>', ...(cached ? { cache_control: { type: 'ephemeral' as const } } : {}) }]
@@ -135,7 +155,8 @@ export function cite(text: string, refs: Map<string, Citation>, source: string) 
   const used: Citation[] = []
   // A web address is kept only if it stands in the Brain page, task or lead it came from. Made-up links are dropped.
   const safe = text.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (all, label, url) => (source.includes(url) ? all : label)).replace(/https?:\/\/[^\s)\]]+/g, (u) => (source.includes(u.replace(/[.,;!?]+$/, '')) ? u : '[link removed]'))
-  const body = safe.replace(/\s*\[((?:[BTL]\d+)(?:\s*,\s*[BTL]\d+)*)\]/g, (_, list: string) => list.split(',').map((x) => refs.get(x.trim())).filter((x): x is Citation => Boolean(x)).map((r) => {
+  // Marks inside a message meant for a customer are removed, so it can be sent as it is.
+  const body = safe.split('\n').map((l) => (l.trimStart().startsWith('>') ? l.replace(/\s*\[[BTL]\d+(?:\s*,\s*[BTL]\d+)*\]/g, '') : l)).join('\n').replace(/\u2011/g, '-').replace(/\s*\[((?:[BTL]\d+)(?:\s*,\s*[BTL]\d+)*)\]/g, (_, list: string) => list.split(',').map((x) => refs.get(x.trim())).filter((x): x is Citation => Boolean(x)).map((r) => {
     let i = used.findIndex((u) => u.kind === r.kind && u.id === r.id); if (i < 0) { used.push(r); i = used.length - 1 } return ` [${i + 1}](${href(r)})`
   }).join(''))
   return { body: body.trim(), used }

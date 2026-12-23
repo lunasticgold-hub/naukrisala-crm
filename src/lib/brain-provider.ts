@@ -41,7 +41,7 @@ async function claude(model: ModelId, o: Opts): Promise<Answer> {
 
 type Chunk = { choices?: { delta?: { content?: string | null; tool_calls?: { index: number; function?: { name?: string; arguments?: string } }[] }; finish_reason?: string | null }[]; usage?: GroqUsage | null; x_groq?: { usage?: GroqUsage | null }; error?: { message?: string } }
 type GroqUsage = { prompt_tokens: number; completion_tokens: number; prompt_tokens_details?: { cached_tokens?: number } | null }
-const groqBody = (model: ModelId) => ({ model, ...(model.startsWith('openai/') ? { reasoning_effort: 'low', include_reasoning: false } : { reasoning_effort: 'none' }) })
+const groqBody = (model: ModelId) => ({ model, ...(model.startsWith('openai/') ? { reasoning_effort: 'medium', include_reasoning: false } : { reasoning_effort: 'none' }) })
 const groqUrl = () => (process.env.GROQ_BASE_URL ?? 'https://api.groq.com/openai/v1') + '/chat/completions'
 const groqHead = () => ({ 'content-type': 'application/json', authorization: `Bearer ${apiKey('groq')}` })
 
@@ -80,7 +80,7 @@ async function groq(model: ModelId, o: Opts, ms: number): Promise<Answer> {
 export async function testKey(model: ModelId): Promise<{ status: number; detail: string }> {
   try {
     if (MODELS[model].provider === 'claude') { await new Anthropic({ apiKey: apiKey('claude')!, timeout: 20_000, maxRetries: 1 }).messages.create({ model, max_tokens: 200, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'Reply with the word OK.' }] }); return { status: 200, detail: '' } }
-    const r = await fetch(groqUrl(), { method: 'POST', signal: AbortSignal.timeout(20_000), headers: groqHead(), body: JSON.stringify({ ...groqBody(model), max_completion_tokens: 100, messages: [{ role: 'user', content: 'Reply with the word OK.' }] }) })
+    const r = await fetch(groqUrl(), { method: 'POST', signal: AbortSignal.timeout(20_000), headers: groqHead(), body: JSON.stringify({ ...groqBody(model), max_completion_tokens: 300, messages: [{ role: 'user', content: 'Reply with the word OK.' }] }) })
     return { status: r.status, detail: '' }
   } catch (e) { return { status: e instanceof Anthropic.APIError ? e.status ?? 0 : 0, detail: e instanceof Error ? e.message : '' } }
 }
