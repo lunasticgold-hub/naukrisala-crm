@@ -20,8 +20,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     me.role === 'admin' ? Promise.resolve({ data: null }) : c.from('app_settings').select('value').eq('key', 'whatsapp_status').maybeSingle(),
   ])
   const { data: adminWa } = me.role === 'admin' ? { data: null } : await c.rpc('admin_whatsapp')
+  const [{ data: kpis }, { data: calling }, { data: ud }] = await Promise.all([c.rpc('department_kpis', { p_dept: null, p_user: me.id }), c.rpc('in_calling_me'), c.from('user_departments').select('department_id').eq('user_id', me.id)])
+  const callingDept = me.role !== 'admin' && Boolean(calling) && ((ud ?? []).some((d) => d.department_id === 'calling') || !(ud ?? []).length)
   const mine = (updates ?? []).find((u) => u.user_id === me.id && u.day === today()) ?? null
   return <DailyUpdates me={{ id: me.id, role: me.role, name: me.full_name }} updates={updates ?? []} stats={(stats ?? {}) as Record<string, number>} mine={mine}
     people={(people ?? []).filter((p) => !p.removed_at)} due={String((setting?.value as { due?: string })?.due ?? '20:30')} today={today()} filter={{ person: person ?? '', day: day ?? '' }}
-    waConnected={Boolean((wa?.value as { connected?: boolean } | null)?.connected)} adminWa={(adminWa as string | null) ?? null} />
+    waConnected={Boolean((wa?.value as { connected?: boolean } | null)?.connected)} adminWa={(adminWa as string | null) ?? null}
+    kpis={((kpis ?? []) as { id: number; name: string; unit: string; source: string; department_id: string }[]).filter((k) => k.source === 'manual').map((k) => ({ id: k.id, name: k.name, unit: k.unit, dept: k.department_id }))} calling={callingDept} />
 }

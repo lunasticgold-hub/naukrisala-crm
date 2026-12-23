@@ -153,14 +153,14 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
   )
 }
 
-export function TaskRow({ t, who, busy, onDone, lead }: { t: Task; who?: string; busy: boolean; onDone: () => void; lead?: { id: string; name: string } }) {
+export function TaskRow({ t, who, busy, onDone, onOpen, lead }: { t: Task; who?: string; busy: boolean; onDone: () => void; onOpen?: () => void; lead?: { id: string; name: string } }) {
   const done = t.status === 'completed' || t.status === 'cancelled'
   const due = done ? null : dueState(t.due_at)
   return (
     <li className={`card flex items-start gap-3 p-3.5 ${due === 'overdue' ? 'border-l-4 border-l-bad' : ''}`}>
       <button disabled={busy || done} onClick={onDone} aria-label={done ? 'Done' : `Mark done: ${t.title}`} className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border-2 ${done ? 'border-ok bg-ok text-white' : 'border-line hover:border-ok'}`}>{done && <Check size={16} />}</button>
       <div className="min-w-0 flex-1">
-        <p className={`font-medium ${done ? 'text-muted line-through' : ''}`}>{t.title}</p>
+        {onOpen ? <button onClick={onOpen} className={`text-left font-medium hover:underline ${done ? 'text-muted line-through' : ''}`}>{t.title}</button> : <p className={`font-medium ${done ? 'text-muted line-through' : ''}`}>{t.title}</p>}
         <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted">
           <span>{t.type}</span>{who && <span>· {who}</span>}
           {t.due_at && <span className={due === 'overdue' ? 'font-semibold text-bad' : due === 'today' ? 'font-semibold text-warn' : ''}>· {shortWhen(t.due_at)}</span>}

@@ -1,20 +1,19 @@
-import { Check, ChevronRight, Circle, Clock } from 'lucide-react'
+import { Brain, CalendarClock, Check, ChevronRight, ClipboardPen, Clock, Phone, Video } from 'lucide-react'
 import Link from 'next/link'
-import { Avatar, PageHead, Pill, RolePill, SamplePill } from '@/components/ui'
-import { clock, isOpen, istNow, isToday, lastSeen, longDate } from '@/lib/format'
+import { Section, Stat } from '@/components/people-bits'
+import { Announcements, ProgressBoard } from '@/components/workspace-client'
+import { button, PageHead, Pill } from '@/components/ui'
+import { clock, isOpen, istNow, longDate } from '@/lib/format'
 import { getMe } from '@/lib/session'
 import { db } from '@/lib/supabase'
-import { ROLE_LABEL, type Member, type WorkingHours } from '@/lib/types'
+import type { Member, WorkingHours } from '@/lib/types'
+import { getAnnouncements, getDepts, getLines, getMyDepts, getProgress, getThresholds, postRights } from '@/lib/workspace-data'
+import { CALL_STATE, chainOf, istDay, istTime, istWhen, topicLabel, type BoardTask, type FounderCall } from '@/lib/workspace'
 
 export default async function Home() {
   const me = await getMe()
-  const client = await db()
-  const [{ data: rows }, { data: setting }, { data: boss }] = await Promise.all([
-    client.from('users').select('*').eq('is_active', true).order('full_name').returns<Member[]>(),
-    client.from('app_settings').select('value').eq('key', 'working_hours').single(),
-    client.rpc('my_manager').maybeSingle<{ full_name: string; role: Member['role'] }>(),
-  ])
-  const team = (rows ?? []).filter((u) => u.id !== me.id)
+  const c = await db()
+  const { data: setting } = await c.from('app_settings').select('value').eq('key', 'working_hours').single()
   const hours = setting?.value as WorkingHours | undefined
   const hour = istNow().hour
   const hello = hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 17 ? 'Good afternoon' : 'Good evening'
@@ -23,119 +22,137 @@ export default async function Home() {
       <PageHead title={`${hello}, ${me.full_name.split(' ')[0]}`} sub={longDate()}>
         {hours && <Pill tone={isOpen(hours) ? 'green' : 'grey'}><Clock size={13} /> {isOpen(hours) ? `Working till ${clock(hours.end)}` : `Closed now (${clock(hours.start)} to ${clock(hours.end)})`}</Pill>}
       </PageHead>
-      <MyDay me={me} />
-      {me.role === 'caller' ? <CallerHome me={me} boss={boss} /> : <TeamHome me={me} team={team} />}
+      {me.role === 'admin' ? <AdminHome me={me} /> : <MemberHome me={me} />}
     </>
   )
 }
 
-function CallerHome({ me, boss }: { me: Member; boss: { full_name: string; role: Member['role'] } | null }) {
-  const targets = [['Calls', me.daily_call_target], ['Connects', me.daily_connect_target], ['Demos', me.daily_demo_target], ['Tasks', me.daily_task_target]] as const
-  return (
-    <div className="space-y-5">
-      <section>
-        <h2 className="mb-3 text-lg font-semibold">My daily targets</h2>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {targets.map(([l, n]) => <div key={l} className="card p-4"><p className="text-sm text-muted">{l}</p><p className="mt-1 text-3xl font-bold tabular-nums">{n ?? '—'}</p></div>)}
-        </div>
-      </section>
-      {boss && <section className="card flex items-center gap-3 p-4"><Avatar name={boss.full_name} /><div><p className="text-sm text-muted">You report to</p><p className="font-semibold">{boss.full_name}, {ROLE_LABEL[boss.role]}</p></div></section>}
-    </div>
-  )
-}
+const dayStart = () => `${istDay()}T00:00:00+05:30`
+const dayEnd = () => new Date(new Date(dayStart()).getTime() + 864e5).toISOString()
 
-function TeamHome({ me, team }: { me: Member; team: Member[] }) {
-  const managers = team.filter((u) => u.role === 'manager')
-  const callers = team.filter((u) => u.role === 'caller')
-  const never = team.filter((u) => !u.last_seen_at)
-  const cards = [
-    { label: me.role === 'admin' ? 'People in CRM' : 'My team', n: team.length + (me.role === 'admin' ? 1 : 0), href: '/team' },
-    ...(me.role === 'admin' ? [{ label: 'Managers', n: managers.length, href: '/team?show=manager' }] : []),
-    { label: 'Callers', n: callers.length, href: '/team?show=caller' },
-    { label: 'Active today', n: team.filter((u) => isToday(u.last_seen_at)).length + (me.role === 'admin' ? 1 : 0), href: '/team?show=today' },
-  ]
-  const real = (list: Member[]) => list.some((u) => !u.is_sample)
-  const steps = [
-    { done: real(managers), label: 'Add your Manager', href: '/settings/users?add=1' },
-    { done: real(callers), label: 'Add your Callers', href: '/settings/users?add=1' },
-    { done: real(team) && !never.some((u) => !u.is_sample), label: 'Everyone has logged in once', href: '/team?show=never' },
-  ]
+async function AdminHome({ me }: { me: Member }) {
+  const c = await db()
+  const [rows, depts, lines, th, rights, anns, leads, calls, adm, pend, fcalls, board, unanswered] = await Promise.all([
+    getProgress(), getDepts(), getLines(), getThresholds(), postRights(me), getAnnouncements([], undefined, true),
+    c.from('leads').select('id', { count: 'exact', head: true }).gte('created_at', dayStart()),
+    c.from('calls').select('outcome').gte('created_at', dayStart()).limit(5000),
+    c.from('activities').select('id', { count: 'exact', head: true }).eq('kind', 'stage').eq('meta->>to', 'enrolled').gte('created_at', dayStart()),
+    c.from('tasks').select('id,title,submitted_at,assignee_id').eq('approval_status', 'pending').order('submitted_at').limit(4),
+    c.from('founder_calls').select('*').in('status', ['pending', 'confirmed']).gte('ends_at', new Date().toISOString()).lt('starts_at', dayEnd()).order('starts_at').returns<FounderCall[]>(),
+    c.rpc('team_board', {}),
+    c.from('brain_questions').select('id', { count: 'exact', head: true }).eq('status', 'no_answer'),
+  ])
+  const { count: pendCount } = await c.from('tasks').select('id', { count: 'exact', head: true }).eq('approval_status', 'pending')
+  const cl = (calls.data ?? []) as { outcome: string }[]
+  const connected = cl.filter((x) => !['no_answer', 'busy', 'switched_off', 'wrong_number'].includes(x.outcome)).length
+  const overdue = rows.reduce((s, r) => s + r.overdue, 0)
+  const missing = rows.filter((r) => r.update_missing).length
+  const notYet = rows.filter((r) => r.role !== 'admin' && !r.update_today).length
+  const blocked = ((board.data ?? []) as BoardTask[]).filter((t) => t.status === 'blocked')
+  const name = Object.fromEntries(rows.map((r) => [r.id, r.full_name]))
   return (
     <div className="space-y-6">
-      <div className={`grid grid-cols-2 gap-3 ${cards.length === 4 ? 'lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
-        {cards.map((c) => <Link key={c.label} href={c.href} className="card p-4 transition-colors hover:border-blue"><p className="text-sm text-muted">{c.label}</p><p className="mt-1 text-3xl font-bold tabular-nums">{c.n}</p></Link>)}
+      <div className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-4 sm:overflow-visible sm:px-0 lg:grid-cols-7 [&>*]:w-36 [&>*]:shrink-0 sm:[&>*]:w-auto">
+        <Stat label="New leads today" value={leads.count ?? 0} href="/leads" />
+        <Stat label="Calls" value={cl.length} href="/reports" />
+        <Stat label="Connected" value={connected} href="/reports" />
+        <Stat label="Demos booked" value={cl.filter((x) => x.outcome === 'demo_booked').length} href="/reports" />
+        <Stat label="Admissions" value={adm.count ?? 0} href="/reports" />
+        <Stat label="Tasks overdue" value={overdue} tone={overdue ? 'bad' : undefined} href="/people?tab=progress" />
+        <Stat label="Updates missing" value={missing || notYet} tone={missing ? 'bad' : undefined} sub={missing ? 'after the deadline' : 'not yet today'} href="/updates" />
       </div>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {me.role === 'admin' && steps.some((s) => !s.done) && (
-          <section>
-            <h2 className="mb-3 text-lg font-semibold">Finish team setup</h2>
-            <ul className="card divide-y divide-line">
-              {steps.map((s) => (
-                <li key={s.label}>
-                  <Link href={s.href} className="flex min-h-14 items-center gap-3 px-4 hover:bg-tint/60">
-                    {s.done ? <Check size={20} className="text-ok" aria-label="Done" /> : <Circle size={20} className="text-muted" aria-label="To do" />}
-                    <span className={`flex-1 font-medium ${s.done ? 'text-muted line-through' : ''}`}>{s.label}</span><ChevronRight size={18} className="text-muted" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <section>
-          <h2 className="mb-3 text-lg font-semibold">{me.role === 'admin' ? 'Team activity' : 'My team'}</h2>
-          {team.length ? (
-            <ul className="card divide-y divide-line">
-              {[...team].sort((a, b) => (b.last_seen_at ?? '').localeCompare(a.last_seen_at ?? '')).slice(0, 8).map((u) => (
-                <li key={u.id}>
-                  <Link href={`/team/${u.id}`} className="flex min-h-16 items-center gap-3 px-4 py-2 hover:bg-tint/60">
-                    <Avatar name={u.full_name} />
-                    <span className="min-w-0 flex-1"><span className="block truncate font-medium">{u.full_name}</span><span className="block text-sm text-muted">{lastSeen(u.last_seen_at)}</span></span>
-                    {u.is_sample ? <SamplePill /> : <RolePill role={u.role} />}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="card p-5 text-sm text-muted">{me.role === 'admin' ? 'No one else is here yet. Add your Manager first, then your Callers.' : 'No one reports to you yet. Your Admin adds team members.'}</p>}
-        </section>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <Section title="Everyone’s progress today" action={<Link href="/people?tab=progress" className={button('ghost', 'sm')}>Full dashboard <ChevronRight size={16} /></Link>}>
+          <ProgressBoard rows={rows} depts={depts} lines={lines} me={me} range="today" compact thresholds={th} />
+        </Section>
+        <div className="space-y-6">
+          <Section title="Review queue" action={<Link href="/tasks/review" className={button('ghost', 'sm')}>Open <ChevronRight size={16} /></Link>}>
+            {pend.data?.length ? <ul className="card divide-y divide-line">{pend.data.map((t) => <li key={t.id}><Link href="/tasks/review" className="block px-4 py-3 hover:bg-tint/60"><span className="block truncate font-medium">{t.title}</span><span className="text-xs text-muted">For {name[t.assignee_id] ?? 'team'}</span></Link></li>)}
+              {(pendCount ?? 0) > 4 && <li className="px-4 py-2.5 text-sm text-muted">+{(pendCount ?? 0) - 4} more</li>}</ul>
+              : <p className="card flex items-center gap-2 p-4 text-sm text-muted"><Check size={18} className="text-ok" /> Nothing waiting for your review.</p>}
+          </Section>
+          <Section title="Founder calls today" action={<Link href="/schedule" className={button('ghost', 'sm')}>Schedule <ChevronRight size={16} /></Link>}>
+            {fcalls.data?.length ? <ul className="card divide-y divide-line">{fcalls.data.map((f) => (
+              <li key={f.id}><Link href={`/schedule?call=${f.id}`} className="flex items-start gap-3 px-4 py-3 hover:bg-tint/60"><span className="w-16 shrink-0 font-semibold tabular-nums">{istTime(f.starts_at)}</span><span className="min-w-0 flex-1"><span className="block truncate font-medium">{name[f.member_id] ?? 'Team member'}</span><span className="block truncate text-xs text-muted">{topicLabel(f.topic_type)} · {f.agenda}</span></span>{f.status === 'pending' && <Pill tone="amber">Approve</Pill>}</Link></li>))}</ul>
+              : <p className="card p-4 text-sm text-muted">No calls booked for today.</p>}
+          </Section>
+          <Section title="Blocked">
+            {blocked.length ? <ul className="card divide-y divide-line">{blocked.slice(0, 5).map((t) => <li key={t.id}><Link href={`/tasks?task=${t.id}`} className="block px-4 py-3 hover:bg-tint/60"><span className="block truncate font-medium">{t.title}</span><span className="block truncate text-xs text-bad">{t.assignee_name}{t.block_reason ? `: ${t.block_reason}` : ''}</span></Link></li>)}</ul>
+              : <p className="card flex items-center gap-2 p-4 text-sm text-muted"><Check size={18} className="text-ok" /> Nobody is blocked.</p>}
+          </Section>
+          <Link href="/brain?tab=questions" className="card flex min-h-14 items-center gap-3 px-4 hover:border-blue"><Brain size={20} className="text-blue-text" /><span className="flex-1 font-medium">Unanswered Brain questions</span><b className={`tabular-nums ${unanswered.count ? 'text-warn' : 'text-muted'}`}>{unanswered.count ?? 0}</b><ChevronRight size={18} className="text-muted" /></Link>
+          <Announcements list={anns} depts={depts} me={me} canPostAll={rights.all} postDepts={rights.depts} />
+        </div>
       </div>
     </div>
   )
 }
 
-async function MyDay({ me }: { me: Member }) {
+async function MemberHome({ me }: { me: Member }) {
   const c = await db()
-  const end = new Date(); end.setUTCHours(18, 29, 59, 999); if (end < new Date()) end.setUTCDate(end.getUTCDate() + 1)
-  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)
-  const [{ data: tasks }, { data: queue }, pend, ups, ppl, mineUp] = await Promise.all([
-    c.from('tasks').select('id, due_at').eq('assignee_id', me.id).in('approval_status', ['not_required', 'approved']).in('status', ['todo', 'in_progress', 'blocked']).lte('due_at', end.toISOString()),
-    c.rpc('call_queue', { p_filter: 'all' }).select('id, next_follow_up_at'),
-    me.role === 'admin' ? c.from('tasks').select('submitted_at').eq('approval_status', 'pending').order('submitted_at').limit(500) : Promise.resolve({ data: null }),
-    me.role === 'admin' ? c.from('daily_updates').select('user_id').eq('day', today) : Promise.resolve({ data: null }),
-    me.role === 'admin' ? c.from('users').select('id, full_name').eq('is_active', true).eq('is_sample', false).neq('role', 'admin') : Promise.resolve({ data: null }),
-    me.role !== 'admin' ? c.from('daily_updates').select('id').eq('user_id', me.id).eq('day', today).maybeSingle() : Promise.resolve({ data: null }),
+  const mine = await getMyDepts(me.id)
+  const myDepts = mine.map((m) => m.department_id)
+  const [depts, rights, anns, week, lines, tasks, meets, fcall, upd, queue, everCall] = await Promise.all([
+    getDepts(), postRights(me), getAnnouncements(myDepts), getProgress('week'), getLines(),
+    c.from('tasks').select('id,title,due_at,status,priority').eq('assignee_id', me.id).in('approval_status', ['not_required', 'approved']).in('status', ['todo', 'in_progress', 'blocked']).lt('due_at', dayEnd()).order('due_at').limit(8),
+    c.from('meeting_attendees').select('meetings(id,title,starts_at,status)').eq('user_id', me.id).limit(40),
+    c.from('founder_calls').select('*').eq('member_id', me.id).in('status', ['pending', 'confirmed']).gte('ends_at', new Date().toISOString()).order('starts_at').limit(1).returns<FounderCall[]>(),
+    c.from('daily_updates').select('submitted_at').eq('user_id', me.id).eq('day', istDay()).maybeSingle(),
+    me.role === 'manager' || myDepts.includes('calling') || !myDepts.length ? c.rpc('call_queue', { p_filter: 'all' }).select('id, next_follow_up_at') : Promise.resolve({ data: null }),
+    c.from('founder_calls').select('id', { count: 'exact', head: true }).eq('member_id', me.id),
   ])
-  const inIds = new Set((ups.data ?? []).map((u) => u.user_id))
-  const missing = (ppl.data ?? []).filter((p) => !inIds.has(p.id))
-  const after9 = new Date(Date.now() + 330 * 60000).getUTCHours() >= 21
-  const late = (tasks ?? []).filter((t) => t.due_at && new Date(t.due_at) < new Date()).length
-  const q = (queue ?? []) as { next_follow_up_at: string | null }[]
-  const follow = q.filter((l) => l.next_follow_up_at).length
-  const p = pend.data ?? []
-  const old = p.length > 0 && Date.now() - new Date(p[0].submitted_at).getTime() > 864e5
+  const today = ((meets.data ?? []) as unknown as { meetings: { id: string; title: string; starts_at: string | null; status: string } | null }[]).map((m) => m.meetings)
+    .filter((m): m is { id: string; title: string; starts_at: string; status: string } => Boolean(m?.starts_at && m.status !== 'cancelled' && m.starts_at >= dayStart() && m.starts_at < dayEnd()))
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+  const t = tasks.data ?? []
+  const late = t.filter((x) => x.due_at && new Date(x.due_at) < new Date())
+  const call = fcall.data?.[0]
+  const isNew = Date.now() - new Date(me.created_at).getTime() < 14 * 864e5 && !(everCall.count ?? 0)
+  const perDept = depts.filter((d) => d.status !== 'planned').map((d) => {
+    const ppl = week.filter((p) => p.departments.includes(d.id))
+    const due = ppl.reduce((s, p) => s + p.due_so_far, 0), done = ppl.reduce((s, p) => s + p.done_of_due, 0)
+    return { d, people: ppl.length, done: ppl.reduce((s, p) => s + p.done, 0), pct: due ? Math.round((100 * done) / due) : null }
+  }).filter((x) => x.people > 0)
+  const team = me.role === 'manager' ? chainOf(lines, me.id) : null
+  const [th, today_rows] = team ? await Promise.all([getThresholds(), getProgress()]) : [null, null]
   return (
-    <>
-    {me.role === 'admin' && after9 && missing.length > 0 && <Link href="/updates" className="mb-4 block rounded-lg bg-warn-bg p-3 text-sm text-warn"><b>Daily updates missing:</b> {missing.map((m) => m.full_name).join(', ')}</Link>}
-    {me.role !== 'admin' && !mineUp.data && <Link href="/updates" className="mb-4 flex min-h-12 items-center justify-between rounded-lg bg-tint px-4 text-sm font-semibold text-blue-text">Send today’s daily update <ChevronRight size={18} /></Link>}
-    <section aria-label="My day" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {me.role === 'admin' && (
-        <Link href="/tasks/review" className={`card col-span-2 flex items-center gap-3 p-4 lg:col-span-1 ${old ? 'border-bad' : p.length ? 'border-violet-400' : ''}`}>
-          <span className="min-w-0 flex-1"><span className="block text-sm text-muted">Waiting for your review</span><span className={`block text-3xl font-bold tabular-nums ${old ? 'text-bad' : ''}`}>{p.length}</span>
-            {old && <span className="block text-xs font-semibold text-bad">Oldest is over 24 hours</span>}</span><ChevronRight className="text-muted" />
-        </Link>
-      )}
-      <Link href="/tasks" className="card p-4"><span className="block text-sm text-muted">My tasks due today</span><span className="block text-3xl font-bold tabular-nums">{(tasks ?? []).length}</span>{late > 0 && <span className="text-xs font-semibold text-bad">{late} overdue</span>}</Link>
-      <Link href="/call" className="card p-4"><span className="block text-sm text-muted">Leads to call</span><span className="block text-3xl font-bold tabular-nums">{q.length}</span>{follow > 0 && <span className="text-xs font-semibold text-warn">{follow} follow-ups due</span>}</Link>
-    </section>
-    </>
+    <div className="space-y-6">
+      {isNew && <Link href="/schedule?book=1" className="flex min-h-14 items-center gap-3 rounded-xl bg-tint px-4 py-3 text-blue-text"><CalendarClock size={22} /><span className="flex-1"><b>Welcome to NaukriSala!</b> Book a short intro call with Abhigyan.</span><ChevronRight size={18} /></Link>}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-6">
+          <Section title="My day" action={<Link href="/tasks" className={button('ghost', 'sm')}>All tasks <ChevronRight size={16} /></Link>}>
+            <div className="card divide-y divide-line">
+              {t.length ? t.map((x) => (
+                <Link key={x.id} href={`/tasks?task=${x.id}`} className={`flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-tint/60 ${x.due_at && new Date(x.due_at) < new Date() ? 'border-l-4 border-l-bad' : ''}`}>
+                  <span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.title}</span><span className={`text-xs ${x.due_at && new Date(x.due_at) < new Date() ? 'font-semibold text-bad' : 'text-muted'}`}>{x.due_at && new Date(x.due_at) < new Date() ? 'Overdue · ' : 'Due '}{x.due_at ? istWhen(x.due_at) : ''}{x.status === 'blocked' ? ' · Blocked' : x.status === 'in_progress' ? ' · In progress' : ''}</span></span>
+                  <span className="text-sm font-semibold text-blue-text">Update</span>
+                </Link>)) : <p className="flex items-center gap-2 p-4 text-sm text-muted"><Check size={18} className="text-ok" /> No tasks due today.</p>}
+              {today.map((m) => <Link key={m.id} href={`/meetings/${m.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-tint/60"><Video size={18} className="text-blue-text" /><span className="min-w-0 flex-1 truncate font-medium">{m.title}</span><span className="text-sm tabular-nums text-muted">{istTime(m.starts_at)}</span></Link>)}
+              {call && <Link href={`/schedule?call=${call.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-tint/60"><CalendarClock size={18} className="text-blue-text" /><span className="min-w-0 flex-1"><span className="block truncate font-medium">Call with Abhigyan</span><span className="text-xs text-muted">{istWhen(call.starts_at)} · {CALL_STATE[call.status].label}</span></span></Link>}
+            </div>
+            {late.length > 0 && <p className="mt-2 text-sm font-semibold text-bad">{late.length} overdue. Update or ask for help.</p>}
+          </Section>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Link href="/updates" className={`card flex min-h-20 flex-col justify-center gap-1 p-3.5 hover:border-blue ${upd.data ? '' : 'border-blue'}`}><ClipboardPen size={20} className="text-blue-text" /><span className="text-sm font-semibold">{upd.data ? `Update sent ✓ ${istTime(upd.data.submitted_at)}` : 'Send daily update'}</span></Link>
+            <Link href="/schedule?book=1" className="card flex min-h-20 flex-col justify-center gap-1 p-3.5 hover:border-blue"><CalendarClock size={20} className="text-blue-text" /><span className="text-sm font-semibold">Book call with Abhigyan</span></Link>
+            <Link href="/brain" className="card flex min-h-20 flex-col justify-center gap-1 p-3.5 hover:border-blue"><Brain size={20} className="text-blue-text" /><span className="text-sm font-semibold">Ask Brain</span></Link>
+            {queue.data ? <Link href="/call" className="card flex min-h-20 flex-col justify-center gap-1 p-3.5 hover:border-blue"><Phone size={20} className="text-blue-text" /><span className="text-sm font-semibold">{(queue.data as unknown[]).length} leads to call</span></Link>
+              : <Link href={`/team/${me.id}`} className="card flex min-h-20 flex-col justify-center gap-1 p-3.5 hover:border-blue"><Check size={20} className="text-blue-text" /><span className="text-sm font-semibold">My progress</span></Link>}
+          </div>
+          {team && th && today_rows && <Section title="My team today" action={<Link href="/people?tab=progress" className={button('ghost', 'sm')}>Progress <ChevronRight size={16} /></Link>}>
+            <ProgressBoard rows={today_rows.filter((r) => team.has(r.id))} depts={depts} lines={lines} me={me} range="today" compact thresholds={th} /></Section>}
+          <Section title="Team progress this week" action={<Link href="/departments" className={button('ghost', 'sm')}>Departments <ChevronRight size={16} /></Link>}>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{perDept.map(({ d, done, pct, people }) => (
+              <Link key={d.id} href={`/departments/${d.id}`} className="card block p-3.5 hover:border-blue">
+                <span className="flex items-center gap-2 text-sm font-semibold"><span aria-hidden className="size-2.5 rounded-full" style={{ background: d.colour }} /><span className="truncate">{d.short}</span></span>
+                <span className="mt-1 block text-2xl font-bold tabular-nums">{pct == null ? '—' : `${pct}%`}</span>
+                <span className="block text-xs text-muted">{done} done · {people} {people === 1 ? 'person' : 'people'}</span>
+                <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-blue" style={{ width: `${pct ?? 0}%` }} /></span>
+              </Link>))}</div>
+          </Section>
+        </div>
+        <Announcements list={anns} depts={depts} me={me} canPostAll={rights.all} postDepts={rights.depts} />
+      </div>
+    </div>
   )
 }

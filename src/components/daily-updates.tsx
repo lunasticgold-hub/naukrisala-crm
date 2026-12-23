@@ -13,7 +13,7 @@ import { button, Empty, inputClass, PageHead } from './ui'
 type Upd = Parameters<typeof UpdateCard>[0]['d'] & { user_id: string }
 type P = { id: string; full_name: string; role: string; is_active: boolean }
 
-export function DailyUpdates({ me, updates, stats, mine, people, due, today, filter, waConnected, adminWa }: { me: { id: string; role: string; name: string }; updates: Upd[]; stats: Record<string, number>; mine: Upd | null; people: P[]; due: string; today: string; filter: { person: string; day: string }; waConnected: boolean; adminWa: string | null }) {
+export function DailyUpdates({ me, updates, stats, mine, people, due, today, filter, waConnected, adminWa, kpis = [], calling = true }: { me: { id: string; role: string; name: string }; updates: Upd[]; stats: Record<string, number>; mine: Upd | null; people: P[]; due: string; today: string; filter: { person: string; day: string }; waConnected: boolean; adminWa: string | null; kpis?: { id: number; name: string; unit: string; dept: string }[]; calling?: boolean }) {
   const router = useRouter(); const toast = useToast(); const [busy, go] = useTransition(); const [err, setErr] = useState<{ message: string; field?: string } | null>(null)
   const [editing, setEditing] = useState(!mine); const [sentNow, setSentNow] = useState(false)
   const name = Object.fromEntries(people.map((p) => [p.id, p.full_name]))
@@ -32,7 +32,7 @@ export function DailyUpdates({ me, updates, stats, mine, people, due, today, fil
       <PageHead title="Daily update" sub={submits ? `Send it before ${new Date('2000-01-01T' + due).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} every day. Takes under 2 minutes.` : 'Everyone’s end-of-day updates.'} />
       {submits && (
         <section className="mb-6">
-          <div className="mb-3 flex flex-wrap gap-2">{[['Calls made', stats.calls], ['Connected', stats.connected], ['Demos booked', stats.demos], ['Tasks done', stats.tasks_done]].map(([l, n]) => <span key={l as string} className="rounded-full bg-tint px-3 py-1.5 text-sm font-semibold text-blue-text">{l} <b className="tabular-nums">{n ?? 0}</b></span>)}</div>
+          <div className="mb-3 flex flex-wrap gap-2">{[...(calling ? [['Calls made', stats.calls], ['Connected', stats.connected], ['Demos booked', stats.demos]] : []), ['Tasks done', stats.tasks_done]].map(([l, n]) => <span key={l as string} className="rounded-full bg-tint px-3 py-1.5 text-sm font-semibold text-blue-text">{l} <b className="tabular-nums">{n ?? 0}</b></span>)}</div>
           <p className="mb-3 text-xs text-muted">These numbers come from the CRM automatically.</p>
           {mine && !editing ? (
             <div className="card p-4">
@@ -45,7 +45,7 @@ export function DailyUpdates({ me, updates, stats, mine, people, due, today, fil
           ) : (
             <form className="card space-y-4 p-4" onSubmit={(e) => {
               e.preventDefault(); const f = new FormData(e.currentTarget)
-              const pl = { done: String(f.get('done')), left_over: String(f.get('left')), blocked: String(f.get('blocked')), tomorrow: String(f.get('tomorrow')) }
+              const pl: Record<string, string> = { done: String(f.get('done')), left_over: String(f.get('left')), blocked: String(f.get('blocked')), tomorrow: String(f.get('tomorrow')), ...Object.fromEntries(kpis.map((k) => [`kpi_${k.id}`, String(f.get(`kpi_${k.id}`) ?? '')])) }
               if (offline()) { enqueue('update', pl, 'Daily update'); toast({ ok: true, message: 'No internet. Your update is saved on this phone and will be sent automatically.' }); return }
               go(async () => { const r = await submitUpdate(pl); if (r?.ok) { toast(r); setEditing(false); setSentNow(true); setErr(null); router.refresh() } else setErr(r ?? { message: "Could not send." }) })
             }}>
@@ -54,7 +54,10 @@ export function DailyUpdates({ me, updates, stats, mine, people, due, today, fil
                   <textarea id={`du-${k}`} name={k as string} rows={k === 'done' ? 4 : 2} defaultValue={(v as string) ?? ''} placeholder={ph as string} className={inputClass + ' h-auto py-2'} />
                   {err?.field === k && <p className="mt-1 text-sm text-bad">{err?.message}</p>}</div>
               ))}
-              {err && !err.field && <p role="alert" className="text-sm font-medium text-bad">{err.message}</p>}
+              {kpis.length > 0 && <fieldset><legend className="mb-1 font-semibold">Today’s numbers</legend><p className="mb-2 text-xs text-muted">For your department page and goals. Leave empty if none.</p>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{kpis.map((k) => <label key={k.id} className="block text-sm"><span className="mb-1 block font-medium">{k.name}{k.unit ? ` (${k.unit})` : ''}</span>
+                  <input name={`kpi_${k.id}`} inputMode="decimal" defaultValue={String((mine as unknown as { kpis?: Record<string, number> })?.kpis?.[k.id] ?? '')} className={inputClass} />{err?.field === `kpi_${k.id}` && <span className="mt-1 block text-sm text-bad">{err.message}</span>}</label>)}</div></fieldset>}
+              {err && !err.field?.startsWith('kpi_') && !['done', 'left', 'blocked', 'tomorrow'].includes(err.field ?? '') && <p role="alert" className="text-sm font-medium text-bad">{err.message}</p>}
               <div className="fixed inset-x-0 bottom-16 z-20 border-t border-line bg-surface p-3 sm:static sm:border-0 sm:bg-transparent sm:p-0">
                 <button disabled={busy} className={button() + ' w-full'}><ClipboardPen size={18} /> {busy ? 'Sending…' : mine ? 'Save changes' : 'Submit daily update'}</button>
               </div>

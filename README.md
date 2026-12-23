@@ -56,6 +56,18 @@ An Admin can reset anyone's password from **Team members**. The email link also 
 
 No Supabase server key is needed: adding people, resetting passwords and deactivating are done by protected database functions that check the caller is an active Admin.
 
+## Team workspace (v2)
+
+The CRM is now the whole team's workspace, not only the calling team's.
+
+- **Hierarchy**: 3 roles (Admin, Manager, Member) plus departments and reporting lines. Someone can have two managers (Sneha and Divyanka report to Abhigyan and Tanisha) and dotted "coordinates with" lines (Tutor → Tanisha). Planned roles and "Owner TBC" appear on the org chart. Admin edits all of it in **Settings → Organisation** (audit-logged); the main manager stays in Settings → Team members.
+- **Seeded people**: Tanisha, Vandana, Sneha, Divyanka and Kushagra have logins (usernames = first names). Their passwords were never shown to anyone: open Settings → Team members → **Get login** on each row to hand it over. Everyone sets their own password at first login.
+- **Visibility** (enforced in the database): everyone sees the people directory, org chart, progress summaries, department boards, Brain, and the titles/status of teammates' tasks. Lead phone numbers stay with Calling, Managers and Admin. Finance/HR tasks marked private show only to the assignee, the person who gave it and Admin (plus HR for HR tasks); counts still add up. Manager feedback is private to the person, their managers and Admin.
+- **Tasks**: comments with @mentions, links and files (Supabase Storage, 10 MB each), progress %, blocked with reason (managers + Admin are alerted after 24 hours), a Brain page per task, and a team board (drag on laptops). Admin tasks go live at once; others wait in the Review Queue, as before.
+- **Progress**: People → Progress shows red/amber/green per person with the formula on screen, filters by department and reporting line, CSV export. Thresholds are in Settings → Organisation. A summary goes to Admin every Monday at 9 AM.
+- **Brain**: SOPs, scripts, FAQs, decisions and meeting notes by department; instant search; **Ask Brain** answers with the free server's local AI only from Brain pages, with links to the sources. Without the free server it shows search results, clearly labelled. Members suggest edits; department leads, Managers and Admin publish. Every save is a version you can compare and restore. 8 starter pages were added as drafts for Admin to check and publish.
+- **Schedule a call with Abhigyan**: Mon–Sat 3:00–5:30 PM and 9:00–11:30 PM by default (Settings → Call booking). Busy times on Abhigyan's Google Calendar are hidden and a Google Meet link is created once Google is connected (connect again once to grant the new "create events" permission); otherwise a Jitsi link is used. Reminders 1 hour and 10 minutes before, in-app and on WhatsApp.
+
 ## Zero-cost architecture
 
 ```

@@ -14,7 +14,7 @@ import { Avatar, button, Empty } from './ui'
 const FILTERS = [['all', 'All'], ['follow', 'Follow-ups'], ['new', 'New'], ['retry', 'Retry']] as const
 const why = (l: Lead) => (l.next_follow_up_at ? (dueState(l.next_follow_up_at) === 'overdue' ? `Follow-up overdue (${shortWhen(l.next_follow_up_at)})` : `Follow-up due ${shortWhen(l.next_follow_up_at)}`) : l.attempts === 0 ? `New lead, ${ago(l.created_at)}` : `Retry, ${l.attempts} calls so far`)
 
-export function CallQueue({ queue, templates, script, lastNote, me, todayCalls, todayConnects }: { queue: Lead[]; templates: Template[]; script: string; lastNote: Record<string, string>; me: { id: string; name: string }; todayCalls: number; todayConnects: number }) {
+export function CallQueue({ queue, templates, script, lastNote, me, todayCalls, todayConnects, brain = [] }: { queue: Lead[]; templates: Template[]; script: string; lastNote: Record<string, string>; me: { id: string; name: string }; todayCalls: number; todayConnects: number; brain?: { id: string; title: string }[] }) {
   const router = useRouter(); const toast = useToast()
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>('all')
   const [skipped, setSkipped] = useState<string[]>([])
@@ -81,7 +81,7 @@ export function CallQueue({ queue, templates, script, lastNote, me, todayCalls, 
               {lastNote[lead.id] && <p className="mt-2 line-clamp-2 text-sm italic text-muted">“{lastNote[lead.id]}”</p>}
               <p className="mt-3 flex items-center gap-1 text-lg font-semibold tabular-nums">{showPhone(lead.mobile)}<button aria-label="Copy number" onClick={() => { navigator.clipboard.writeText(lead.mobile); toast({ ok: true, message: 'Number copied.' }) }} className="flex size-10 items-center justify-center rounded-lg text-muted hover:bg-tint"><Copy size={16} /></button></p>
             </article>
-            <Script text={script} lead={lead} me={me.name} />
+            <Script text={script} lead={lead} me={me.name} brain={brain} />
             {!logging && (
               <div className="fixed inset-x-0 bottom-16 z-20 space-y-2 border-t border-line bg-surface p-3 sm:static sm:border-0 sm:bg-transparent sm:p-0 lg:hidden">
                 <Actions onCall={call} onWa={() => setWa(true)} />

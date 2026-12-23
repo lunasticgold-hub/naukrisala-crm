@@ -1,4 +1,4 @@
-import { ChevronRight, ClipboardList, Clock, FlaskConical, Globe, MessageCircle, PhoneCall, Server, UserCog, Video } from 'lucide-react'
+import { CalendarClock, ChevronRight, ClipboardList, Clock, FlaskConical, Globe, MessageCircle, Network, PhoneCall, Server, UserCog, Video } from 'lucide-react'
 import Link from 'next/link'
 import { ThemeButton } from '@/components/shell'
 import { button, PageHead } from '@/components/ui'
@@ -7,7 +7,9 @@ import { getMe } from '@/lib/session'
 
 export const metadata = { title: 'Settings' }
 const ADMIN = [
-  { href: '/settings/users', label: 'Team members', text: 'Add, edit or deactivate people. Set role, reporting and targets.', icon: UserCog },
+  { href: '/settings/users', label: 'Team members', text: 'Add, edit or deactivate people. Set role, main manager and targets.', icon: UserCog },
+  { href: '/settings/organisation', label: 'Organisation', text: 'Departments, job titles, second managers and dotted lines, planned roles, department numbers, progress rules.', icon: Network },
+  { href: '/settings/schedule', label: 'Call booking', text: 'When the team can book a call with you, buffer, limits, approval, blocked time.', icon: CalendarClock },
   { href: '/settings/calling', label: 'Calling setup', text: 'Auto-assign, WhatsApp messages, caller script.', icon: PhoneCall },
   { href: '/settings/server', label: 'Free server', text: 'Health of the free server for WhatsApp, transcription and AI notes. ₹0 a month.', icon: Server },
   { href: '/settings/whatsapp', label: 'WhatsApp', text: 'Connect WhatsApp alerts, choose what is sent, delivery log.', icon: MessageCircle },

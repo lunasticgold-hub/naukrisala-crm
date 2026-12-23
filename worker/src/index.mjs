@@ -10,7 +10,7 @@ import { createReadStream, createWriteStream, existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { summarize } from './notes.mjs'
+import { answerFromPages, summarize } from './notes.mjs'
 
 const env = process.env
 const need = (k) => { if (!env[k]) { console.error(`Missing ${k} in .env`); process.exit(1) } return env[k] }
@@ -237,6 +237,20 @@ async function jobLoop() {
 }
 
 // ---------------------------------------------------------------- retention + backup
+// Ask Brain: one question at a time, answered only from the Brain pages the CRM sent (with citations), or "no answer".
+let asking = false
+async function askLoop() {
+  if (asking) return
+  asking = true
+  try {
+    const q = await rpc('worker_ask_claim')
+    if (!q) return
+    const cfg = { stub: STUB, ollama: env.OLLAMA_URL || 'http://localhost:11434', fallbackUrl: env.LLM_FALLBACK_URL, fallbackKey: env.LLM_FALLBACK_KEY, fallbackModel: env.LLM_FALLBACK_MODEL }
+    const a = await answerFromPages(q, cfg).catch((e) => { log('ask failed', e.message); return { answered: false, answer: '', citations: [] } })
+    await rpc('worker_ask_result', { p_id: q.id, p_answered: a.answered, p_answer: a.answer, p_cited: a.citations })
+  } catch (e) { log('ask loop', e.message) } finally { asking = false }
+}
+
 async function retention() {
   try {
     for (const r of (await rpc('worker_retention_due')) ?? []) { await fs.rm(path.join(REC, path.basename(r.path)), { force: true }); await rpc('worker_recording_deleted', { p_job: r.job, p_reason: 'retention' }) }
@@ -249,6 +263,7 @@ if (!STUB) { wa.auth = await loadAuth(); if (wa.auth.registered()) startWA() }
 setInterval(heartbeat, 30_000)
 setInterval(sendLoop, 3_000)
 setInterval(jobLoop, 15_000); jobLoop()
+setInterval(askLoop, 4_000)
 setInterval(retention, 6 * 3600_000); setTimeout(retention, 60_000)
 setInterval(() => wa.auth?.registered() && wa.auth.backup().catch(() => {}), 24 * 3600_000)
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { log('stopping'); wa.sock?.end?.(undefined); server.close(); setTimeout(() => process.exit(0), 500) })

@@ -1,5 +1,6 @@
 import { showLogin } from '@/lib/format'
-import { Bell, ChartColumn, ChevronRight, ClipboardCheck, ClipboardPen, LogOut, Settings, UserCog, Users, Video } from 'lucide-react'
+import { Bell, CalendarClock, ChartColumn, ChevronRight, ClipboardCheck, ClipboardPen, Contact, LayoutGrid, LogOut, Phone, Settings, UserCog, Video } from 'lucide-react'
+import { db } from '@/lib/supabase'
 import Link from 'next/link'
 import { Avatar, RolePill } from '@/components/ui'
 import { getMe } from '@/lib/session'
@@ -7,11 +8,14 @@ import { getMe } from '@/lib/session'
 export const metadata = { title: 'More' }
 export default async function Page() {
   const me = await getMe()
+  const { data: calling } = await (await db()).rpc('in_calling_me')
   const items = [
     ...(me.role === 'admin' ? [{ href: '/tasks/review', label: 'Review queue', icon: ClipboardCheck }] : []),
+    ...(calling ? [{ href: '/call', label: 'Call queue', icon: Phone }, { href: '/leads', label: 'Leads', icon: Contact }] : []),
+    { href: '/departments', label: 'Departments', icon: LayoutGrid },
+    { href: '/schedule', label: me.role === 'admin' ? 'Schedule: founder calls' : 'Book a call with Abhigyan', icon: CalendarClock },
     { href: '/updates', label: 'Daily update', icon: ClipboardPen },
     { href: '/meetings', label: 'Meetings', icon: Video },
-    ...(me.role !== 'caller' ? [{ href: '/team', label: 'Team', icon: Users }] : []),
     ...(me.role === 'admin' ? [{ href: '/settings/users', label: 'Manage team members', icon: UserCog }] : []),
     ...(me.role !== 'caller' ? [{ href: '/reports', label: 'Reports', icon: ChartColumn }] : []),
     { href: '/notifications', label: 'Notifications', icon: Bell },

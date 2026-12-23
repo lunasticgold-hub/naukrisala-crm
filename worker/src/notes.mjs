@@ -31,9 +31,9 @@ Answer with JSON only.` },
   ]
 }
 
-async function ollama(url, model, messages) {
-  const r = await fetch(`${url}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(45 * 60_000),
-    body: JSON.stringify({ model, messages, stream: false, format: SCHEMA, options: { temperature: 0.1, num_ctx: 16384 } }) })
+async function ollama(url, model, messages, schema = SCHEMA, ctx = 16384, ms = 45 * 60_000) {
+  const r = await fetch(`${url}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(ms),
+    body: JSON.stringify({ model, messages, stream: false, format: schema, options: { temperature: 0.1, num_ctx: ctx } }) })
   if (!r.ok) throw new Error(`Local AI: ${r.status} ${(await r.text()).slice(0, 200)}`)
   return JSON.parse((await r.json()).message.content)
 }
@@ -100,4 +100,31 @@ export async function summarize(job, segments, cfg) {
   }
   const arr = (x) => (Array.isArray(x) ? x.map(String).filter(Boolean).slice(0, 30) : [])
   return { notes: { summary: String(out.summary || '').slice(0, 3000), decisions: arr(out.decisions), discussion: arr(out.discussion), open_questions: arr(out.open_questions), model: cfg.stub ? 'stub' : model }, tasks }
+}
+
+// ---------------------------------------------------------------- Ask Brain: answer only from the pages given, cite them, or say there is no answer
+const ASK_SCHEMA = { type: 'object', required: ['answered', 'answer', 'citations'], properties: { answered: { type: 'boolean' }, answer: { type: 'string' }, citations: { type: 'array', items: { type: 'string' } } } }
+export function stubAnswer(q) {
+  const words = String(q.question).toLowerCase().split(/\W+/).filter((w) => w.length > 3)
+  const page = q.pages.find((p) => words.some((w) => `${p.title} ${p.body}`.toLowerCase().includes(w)))
+  if (!page) return { answered: false, answer: '', citations: [] }
+  return { answered: true, answer: page.body.replace(/[#*>|-]/g, ' ').replace(/\s+/g, ' ').split(/(?<=[.!?])\s/).slice(0, 2).join(' ').slice(0, 500), citations: [page.id] }
+}
+export async function answerFromPages(q, cfg) {
+  if (!q.pages?.length) return { answered: false, answer: '', citations: [] }
+  if (cfg.stub) return stubAnswer(q)
+  const ctx = q.pages.map((p, i) => `[[PAGE ${i + 1} id=${p.id}]] ${p.title}\n${p.body}`).join('\n\n').slice(0, 20000)
+  const msgs = [
+    { role: 'system', content: `You answer questions for the NaukriSala team using ONLY the Brain pages given. Reply in the language of the question (English or Hinglish), in at most 6 short lines.
+If the pages do not contain the answer, set answered=false and answer="". Never guess, never add facts, numbers, fees or names that are not in the pages.
+citations = the id values of the pages you used. Answer with JSON only.` },
+    { role: 'user', content: `Brain pages:\n${ctx}\n\nQuestion: ${q.question}` },
+  ]
+  let out
+  try { out = await ollama(cfg.ollama, q.llm_model || 'qwen2.5:7b-instruct', msgs, ASK_SCHEMA, 8192, 4 * 60_000) } catch (e) {
+    if (q.llm_fallback === 'on' && cfg.fallbackUrl && cfg.fallbackKey) out = await fallback(cfg, msgs); else throw e
+  }
+  const ids = new Set(q.pages.map((p) => p.id))
+  const citations = (out.citations ?? []).map(String).filter((c) => ids.has(c))
+  return citations.length && out.answered && String(out.answer).trim() ? { answered: true, answer: String(out.answer).slice(0, 3000), citations } : { answered: false, answer: '', citations: [] }
 }

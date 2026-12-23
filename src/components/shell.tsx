@@ -1,37 +1,43 @@
 'use client'
 
-import { Bell, ChartColumn, ClipboardCheck, ClipboardPen, House, Video, ListChecks, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Phone, Plus, Search, Settings, Sun, Users, Contact, type LucideIcon } from 'lucide-react'
+import { Bell, Brain, CalendarClock, ChartColumn, ClipboardCheck, ClipboardPen, FilePlus2, House, LayoutGrid, Video, ListChecks, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Phone, Plus, Search, Settings, Sun, Users, Contact, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { setTheme } from '@/lib/actions'
 import { ROLE_LABEL, type Role } from '@/lib/types'
 import { Sheet, ToastProvider } from './client'
+import { AddTask } from './lead-forms'
 import { OutboxPill } from './outbox-pill'
 import { Avatar, button, Logo, RolePill } from './ui'
 
-type Person = { id: string; full_name: string; email: string; role: Role }
-type Item = { href: string; label: string; icon: LucideIcon; roles?: Role[] }
+type Person = { id: string; full_name: string; email?: string; role: Role }
+type Item = { href: string; label: string; icon: LucideIcon; roles?: Role[]; calling?: boolean }
 const NAV: Item[] = [
   { href: '/', label: 'Home', icon: House },
-  { href: '/call', label: 'Call queue', icon: Phone },
-  { href: '/leads', label: 'Leads', icon: Contact },
-  { href: '/tasks', label: 'Tasks', icon: ListChecks },
   { href: '/tasks/review', label: 'Review queue', icon: ClipboardCheck, roles: ['admin'] },
+  { href: '/leads', label: 'Leads', icon: Contact, calling: true },
+  { href: '/call', label: 'Call queue', icon: Phone, calling: true },
+  { href: '/tasks', label: 'Tasks', icon: ListChecks },
+  { href: '/departments', label: 'Departments', icon: LayoutGrid },
+  { href: '/people', label: 'People', icon: Users },
+  { href: '/brain', label: 'Brain', icon: Brain },
+  { href: '/schedule', label: 'Schedule', icon: CalendarClock },
   { href: '/updates', label: 'Daily update', icon: ClipboardPen },
   { href: '/meetings', label: 'Meetings', icon: Video },
-  { href: '/team', label: 'Team', icon: Users, roles: ['admin', 'manager'] },
   { href: '/reports', label: 'Reports', icon: ChartColumn, roles: ['admin', 'manager'] },
   { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/settings', label: 'Settings', icon: Settings },
 ]
-const isOn = (path: string, href: string) => (href === '/' ? path === '/' : href === '/tasks' ? path === '/tasks' : path === href || path.startsWith(href + '/'))
+const allowed = (n: Item, role: Role, calling: boolean) => (!n.roles || n.roles.includes(role)) && (!n.calling || calling)
+const isOn = (path: string, href: string) => (href === '/' ? path === '/' : href === '/tasks' ? path === '/tasks' : href === '/people' ? path === '/people' || path.startsWith('/team') : path === href || path.startsWith(href + '/'))
 const Badge = ({ n, tone = 'bg-bad' }: { n: number; tone?: string }) => (n > 0 ? <span className={`ml-auto min-w-5 rounded-full px-1.5 text-center text-xs font-bold leading-5 text-white ${tone}`}>{n > 99 ? '99+' : n}</span> : null)
 
-export function Shell({ me, people, collapsed: start, unread = 0, pending = 0, children }: { me: Person; people: Person[]; collapsed: boolean; unread?: number; pending?: number; children: ReactNode }) {
+export function Shell({ me, people, collapsed: start, unread = 0, pending = 0, calling = true, children }: { me: Person; people: Person[]; collapsed: boolean; unread?: number; pending?: number; calling?: boolean; children: ReactNode }) {
   const path = usePathname()
   const [collapsed, setCollapsed] = useState(start)
   const [searching, setSearching] = useState(false)
+  const [quick, setQuick] = useState<'menu' | 'task' | null>(null)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -62,7 +68,7 @@ export function Shell({ me, people, collapsed: start, unread = 0, pending = 0, c
             {!collapsed && <button onClick={toggle} aria-label="Make sidebar smaller" title="Make sidebar smaller" className="hidden size-11 items-center justify-center rounded-lg text-muted hover:bg-tint lg:flex"><PanelLeftClose size={20} strokeWidth={1.8} /></button>}
           </div>
           <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-2 py-2">
-            {NAV.filter((n) => !n.roles || n.roles.includes(me.role)).map(({ href, label: text, icon: Icon }) => (
+            {NAV.filter((n) => allowed(n, me.role, calling)).map(({ href, label: text, icon: Icon }) => (
               <Link key={href} href={href} title={text} aria-current={isOn(path, href) ? 'page' : undefined}
                 className={`flex h-11 items-center gap-3 rounded-[10px] text-[15px] font-medium ${collapsed ? 'justify-center' : 'justify-center lg:justify-start lg:px-3'} ${isOn(path, href) ? 'bg-tint text-blue-text' : 'text-ink/80 hover:bg-tint/60'}`}>
                 <span className="relative"><Icon size={20} strokeWidth={1.8} />{collapsed && (href === '/tasks/review' ? pending : href === '/notifications' ? unread : 0) > 0 && <span className="absolute -right-1 -top-1 size-2.5 rounded-full bg-bad" />}</span><span className={label}>{text}</span>
@@ -95,13 +101,17 @@ export function Shell({ me, people, collapsed: start, unread = 0, pending = 0, c
         </div>
       </div>
       <BottomNav path={path} pending={pending} />
-      {searching && <Palette people={people} role={me.role} onClose={() => setSearching(false)} />}
+      <button onClick={() => setQuick('menu')} aria-label="Quick add: task, daily update, call with Abhigyan, Brain page" title="Quick add"
+        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 flex size-14 items-center justify-center rounded-full bg-blue text-on-blue shadow-lg hover:bg-blue-press sm:bottom-6 sm:right-6"><Plus size={26} strokeWidth={2.2} /></button>
+      {quick === 'menu' && <QuickAdd role={me.role} calling={calling} onTask={() => setQuick('task')} onClose={() => setQuick(null)} />}
+      {quick === 'task' && <AddTask people={people.map((p) => ({ ...p, is_active: true }))} meId={me.id} meRole={me.role} adminName={people.find((p) => p.role === 'admin')?.full_name.split(' ')[0]} onClose={() => setQuick(null)} />}
+      {searching && <Palette people={people} role={me.role} calling={calling} onClose={() => setSearching(false)} />}
     </ToastProvider>
   )
 }
 
 function BottomNav({ path, pending }: { path: string; pending: number }) {
-  const more = ['/more', '/team', '/reports', '/notifications', '/settings', '/meetings', '/updates'].some((h) => isOn(path, h))
+  const more = ['/more', '/reports', '/notifications', '/settings', '/meetings', '/updates', '/departments', '/schedule', '/leads', '/call'].some((h) => isOn(path, h))
   const tab = (href: string, text: string, Icon: LucideIcon, on: boolean, n = 0) => (
     <Link href={href} aria-current={on ? 'page' : undefined} aria-label={n ? `${text}, ${n} waiting for review` : undefined} className={`relative flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium ${on ? 'text-blue-text' : 'text-muted'}`}><Icon size={22} strokeWidth={1.8} />{text}
       {n > 0 && <span className="absolute left-1/2 top-2 ml-2 min-w-4 rounded-full bg-violet-600 px-1 text-center text-[10px] font-bold leading-4 text-white">{n > 9 ? '9+' : n}</span>}</Link>
@@ -109,13 +119,28 @@ function BottomNav({ path, pending }: { path: string; pending: number }) {
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden">
       {tab('/', 'Home', House, path === '/')}
-      {tab('/leads', 'Leads', Contact, isOn(path, '/leads'))}
-      <Link href="/call" aria-current={isOn(path, '/call') ? 'page' : undefined} className="flex h-16 flex-1 flex-col items-center justify-end gap-1 pb-2.5 text-xs font-semibold text-blue-text">
-        <span className="-mt-6 flex size-12 items-center justify-center rounded-full bg-blue text-on-blue ring-4 ring-surface"><Phone size={22} strokeWidth={2} /></span>Call
-      </Link>
       {tab(pending ? '/tasks/review' : '/tasks', 'Tasks', ListChecks, path.startsWith('/tasks'), pending)}
+      {tab('/people', 'People', Users, isOn(path, '/people'))}
+      {tab('/brain', 'Brain', Brain, isOn(path, '/brain'))}
       {tab('/more', 'More', Menu, more)}
     </nav>
+  )
+}
+
+function QuickAdd({ role, calling, onTask, onClose }: { role: Role; calling: boolean; onTask: () => void; onClose: () => void }) {
+  const items: [string, string, LucideIcon, string][] = [
+    ['/updates', 'Daily update', ClipboardPen, 'Done, left, blocked, tomorrow'],
+    ...(role === 'admin' ? [] : [['/schedule?book=1', 'Book call with Abhigyan', CalendarClock, '30 minutes, pick a free slot'] as [string, string, LucideIcon, string]]),
+    ['/brain/new', 'Brain page', FilePlus2, 'SOP, script, FAQ, notes'],
+    ...(calling ? [['/call', 'Call queue', Phone, 'Next lead to call'] as [string, string, LucideIcon, string]] : []),
+  ]
+  return (
+    <Sheet title="Quick add" onClose={onClose}>
+      <ul className="space-y-2">
+        <li><button data-focus onClick={onTask} className="flex min-h-16 w-full items-center gap-3 rounded-xl border border-line px-4 text-left hover:bg-tint/60"><ListChecks size={22} className="text-blue-text" /><span><span className="block font-semibold">New task</span><span className="block text-sm text-muted">{role === 'admin' ? 'Live at once' : 'For yourself, or for others via Admin review'}</span></span></button></li>
+        {items.map(([href, label, Icon, sub]) => <li key={href}><Link href={href} onClick={onClose} className="flex min-h-16 items-center gap-3 rounded-xl border border-line px-4 hover:bg-tint/60"><Icon size={22} className="text-blue-text" /><span><span className="block font-semibold">{label}</span><span className="block text-sm text-muted">{sub}</span></span></Link></li>)}
+      </ul>
+    </Sheet>
   )
 }
 
@@ -133,7 +158,7 @@ export function ThemeButton({ wide = false }: { wide?: boolean }) {
   )
 }
 
-function Palette({ people, role, onClose }: { people: Person[]; role: Role; onClose: () => void }) {
+function Palette({ people, role, calling, onClose }: { people: Person[]; role: Role; calling: boolean; onClose: () => void }) {
   const router = useRouter()
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
@@ -142,8 +167,8 @@ function Palette({ people, role, onClose }: { people: Person[]; role: Role; onCl
     const s = q.trim().toLowerCase()
     const has = (...t: string[]) => t.some((x) => x.toLowerCase().includes(s))
     return [
-      ...people.filter((p) => has(p.full_name, p.email)).slice(0, 8).map((p) => ({ href: `/team/${p.id}`, label: p.full_name, icon: <Avatar name={p.full_name} size={32} />, tail: <RolePill role={p.role} /> })),
-      ...NAV.filter((n) => (!n.roles || n.roles.includes(role)) && has(n.label)).map((n) => ({ href: n.href, label: n.label, icon: <span className="flex size-8 items-center justify-center text-muted"><n.icon size={20} strokeWidth={1.8} /></span>, tail: null })),
+      ...people.filter((p) => has(p.full_name, p.email ?? '')).slice(0, 8).map((p) => ({ href: `/team/${p.id}`, label: p.full_name, icon: <Avatar name={p.full_name} size={32} />, tail: <RolePill role={p.role} /> })),
+      ...NAV.filter((n) => allowed(n, role, calling) && has(n.label)).map((n) => ({ href: n.href, label: n.label, icon: <span className="flex size-8 items-center justify-center text-muted"><n.icon size={20} strokeWidth={1.8} /></span>, tail: null })),
     ]
   }, [q, people])
   const open = (href: string) => { onClose(); router.push(href) }

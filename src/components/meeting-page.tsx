@@ -1,6 +1,7 @@
 'use client'
 
-import { Check, ChevronLeft, Download, Mail, Mic, Pencil, Play, Plus, Printer, Search, Trash2, Upload, UserPlus } from 'lucide-react'
+import { BookOpen, Check, ChevronLeft, Download, Mail, Mic, Pencil, Play, Plus, Printer, Search, Trash2, Upload, UserPlus } from 'lucide-react'
+import { meetingToBrain } from '@/lib/workspace-actions'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState, useTransition } from 'react'
@@ -62,6 +63,7 @@ export function MeetingPage({ m, attendees, notes, tasks, emails, settings, peop
         {canSend && ready && <button onClick={() => setSheet('send')} className={button('primary', 'sm') + ' shrink-0'}><Mail size={16} /> Send Notes by Email</button>}
         {canEdit && <button onClick={() => setSheet('edit')} className={button('secondary', 'sm') + ' shrink-0'}><Pencil size={16} /> {ready ? 'Edit notes' : 'Add notes'}</button>}
         <button onClick={() => setSheet('task')} className={button('secondary', 'sm') + ' shrink-0'}><Plus size={16} /> Action item</button>
+        {ready && <button disabled={busy} onClick={() => go(async () => { const r = await meetingToBrain(m.id); toast(r); if (r?.ok) router.push(`/brain/${r.data}`) })} className={button('secondary', 'sm') + ' shrink-0'}><BookOpen size={16} /> Save to Brain</button>}
         {ready && <button onClick={() => download(`${m.title}.md`, md)} className={button('ghost', 'sm') + ' shrink-0'}><Download size={16} /> Markdown</button>}
         {ready && <button onClick={() => print()} className={button('ghost', 'sm') + ' shrink-0'}><Printer size={16} /> PDF</button>}
       </div>

@@ -18,7 +18,7 @@ export function UpdateCard({ d, name }: { d: Upd; name?: string }) {
   return (
     <article className="card p-4">
       <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted">{name && <b className="text-base text-ink">{name}</b>}<span>{new Date(d.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span><span>· sent {shortWhen(d.submitted_at)}{d.edited_at && ' · edited'}</span></p>
-      <p className="mt-2 flex flex-wrap gap-1.5">{[['Calls', s.calls], ['Connected', s.connected], ['Demos', s.demos], ['Tasks done', s.tasks_done]].map(([l, n]) => <span key={l as string} className="rounded-full bg-tint px-2.5 py-0.5 text-xs font-semibold text-blue-text">{l} {n ?? 0}</span>)}</p>
+      <p className="mt-2 flex flex-wrap gap-1.5">{[...((s.calls || s.connected || s.demos) ? [['Calls', s.calls], ['Connected', s.connected], ['Demos', s.demos]] : []), ['Tasks done', s.tasks_done]].map(([l, n]) => <span key={l as string} className="rounded-full bg-tint px-2.5 py-0.5 text-xs font-semibold text-blue-text">{l} {n ?? 0}</span>)}</p>
       <dl className="mt-2 space-y-1.5 text-sm">
         <div><dt className="font-semibold">Done today</dt><dd className="whitespace-pre-line break-words">{d.done}</dd></div>
         {d.left_over && <div><dt className="font-semibold">Left / pending</dt><dd className="whitespace-pre-line break-words">{d.left_over}</dd></div>}

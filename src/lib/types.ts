@@ -1,5 +1,5 @@
 export type Role = 'admin' | 'manager' | 'caller'
-export const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', manager: 'Manager', caller: 'Caller' }
+export const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', manager: 'Manager', caller: 'Member' }
 
 export type Member = {
   id: string
@@ -19,6 +19,10 @@ export type Member = {
   theme: 'light' | 'dark'
   last_seen_at: string | null
   created_at: string
+  title?: string | null
+  whatsapp_number?: string | null
+  away_from?: string | null
+  away_until?: string | null
 }
 
 export type WorkingHours = { start: string; end: string; days: number[] }

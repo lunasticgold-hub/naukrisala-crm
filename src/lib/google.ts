@@ -5,7 +5,7 @@ import { db } from './supabase'
 // Google Calendar (read) + Gmail (send) for the Admin's own account. Free Google API quotas.
 // The refresh token is encrypted here (AES-256-GCM with a key derived from GOOGLE_CLIENT_SECRET, which only this server has)
 // before it is stored, so the database alone cannot use it.
-export const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/calendar.readonly', 'https://www.googleapis.com/auth/gmail.send']
+export const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/calendar.readonly', 'https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/gmail.send']
 export const googleReady = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
 export const site = () => (process.env.SITE_URL ?? 'https://naukrisala-crm.vercel.app').replace(/\/$/, '')
 const key = () => createHash('sha256').update(`naukrisala-google:${process.env.GOOGLE_CLIENT_SECRET}`).digest()
@@ -64,4 +64,50 @@ export async function sendGmail(to: string, subject: string, text: string, html:
   const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ raw: b64url(mime) }) })
   if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(r.status === 429 ? 'Gmail daily sending limit reached. Try again tomorrow.' : `Gmail: ${b?.error?.message ?? r.status}`) }
   return email
+}
+
+/** Founder-call booking: anyone in the team may book, so the token comes encrypted (only this server can open it). Null when Google is not connected. */
+async function bookingToken() {
+  if (!googleReady()) return null
+  const { data } = await (await db()).rpc('google_sealed_for_booking')
+  const g = data as { enc: string; scopes: string; email: string } | null
+  if (!g) return null
+  try {
+    const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!, refresh_token: open(g.enc), grant_type: 'refresh_token' }) })
+    const b = await r.json()
+    return r.ok ? { token: String(b.access_token), scopes: g.scopes, email: g.email } : null
+  } catch { return null }
+}
+/** Busy times on the Admin's Google Calendar (any event, team meeting or Calendly booking). Null = could not check. */
+export async function founderBusy(from: Date, to: Date): Promise<{ start: string; end: string }[] | null> {
+  const t = await bookingToken()
+  if (!t) return null
+  const r = await fetch('https://www.googleapis.com/calendar/v3/freeBusy', { method: 'POST', headers: { authorization: `Bearer ${t.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ timeMin: from.toISOString(), timeMax: to.toISOString(), timeZone: 'Asia/Kolkata', items: [{ id: 'primary' }] }), cache: 'no-store' })
+  if (!r.ok) return null
+  const b = await r.json()
+  return (b.calendars?.primary?.busy ?? []) as { start: string; end: string }[]
+}
+/** Creates the Calendar event with a Google Meet link. Needs the "calendar.events" permission (reconnect Google once if it was connected before). */
+export async function createCallEvent(p: { id: string; title: string; description: string; start: string; end: string; attendee?: string | null }): Promise<{ eventId: string; link: string | null } | null> {
+  const t = await bookingToken()
+  if (!t || !t.scopes.includes('calendar.events')) return null
+  const r = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1&sendUpdates=all', { method: 'POST',
+    headers: { authorization: `Bearer ${t.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ summary: p.title, description: p.description, start: { dateTime: p.start, timeZone: 'Asia/Kolkata' }, end: { dateTime: p.end, timeZone: 'Asia/Kolkata' },
+      attendees: p.attendee ? [{ email: p.attendee }] : [], reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] },
+      conferenceData: { createRequest: { requestId: `ns-${p.id}`, conferenceSolutionKey: { type: 'hangoutsMeet' } } } }) })
+  if (!r.ok) return null
+  const e = await r.json()
+  return { eventId: String(e.id), link: e.hangoutLink ?? e.conferenceData?.entryPoints?.find((x: { entryPointType: string; uri: string }) => x.entryPointType === 'video')?.uri ?? null }
+}
+export async function moveCallEvent(eventId: string, start: string, end: string) {
+  const t = await bookingToken(); if (!t) return
+  await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}?sendUpdates=all`, { method: 'PATCH',
+    headers: { authorization: `Bearer ${t.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ start: { dateTime: start, timeZone: 'Asia/Kolkata' }, end: { dateTime: end, timeZone: 'Asia/Kolkata' } }) }).catch(() => null)
+}
+export async function deleteCallEvent(eventId: string) {
+  const t = await bookingToken(); if (!t) return
+  await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}?sendUpdates=all`, { method: 'DELETE', headers: { authorization: `Bearer ${t.token}` } }).catch(() => null)
 }

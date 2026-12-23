@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findQuote, matchOwner, summarize } from '../src/notes.mjs'
+import { answerFromPages, findQuote, matchOwner, summarize } from '../src/notes.mjs'
 
 const team = [{ user_id: 'a', name: 'Abhigyan Rai' }, { user_id: 'r', name: 'Riya Caller' }, { user_id: 'r2', name: 'Riya Sharma' }, { user_id: 't', name: 'Tanisha Manager' }]
 test('owner matching never guesses between two people', () => {
@@ -20,4 +20,14 @@ test('invented tasks are dropped, unsure owners flagged', async () => {
   assert.equal(r.tasks.length, 2)
   assert.ok(!r.tasks.some((t) => t.title.includes('Invented')))
   assert.equal(r.tasks.find((t) => t.title.includes('fee'))?.owner_id ?? null, null)
+})
+
+test('Ask Brain answers only from given pages, with a citation, or says no answer', async () => {
+  const pages = [{ id: 'p1', title: 'Calling script', body: 'Offer the free demo first. Then explain the fee only if asked.' }]
+  const a = await answerFromPages({ question: 'How do I offer the demo?', pages }, { stub: true })
+  assert.equal(a.answered, true); assert.deepEqual(a.citations, ['p1'])
+  const b = await answerFromPages({ question: 'zebra leave policy', pages }, { stub: true })
+  assert.equal(b.answered, false); assert.deepEqual(b.citations, [])
+  const c = await answerFromPages({ question: 'anything', pages: [] }, { stub: true })
+  assert.equal(c.answered, false)
 })

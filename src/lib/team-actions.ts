@@ -35,8 +35,11 @@ export async function setWhatsapp(id: string, number: string, optIn: boolean): P
   if (error) return err(error)
   revalidatePath('/team'); revalidatePath(`/team/${id}`); return { ok: true, message: number.trim() ? 'WhatsApp number saved.' : 'WhatsApp number removed.' }
 }
-export async function submitUpdate(p: Record<string, string>): Promise<R> {
+export async function submitUpdate(raw: Record<string, string>): Promise<R> {
   await getMe()
+  // Department numbers arrive as kpi_<id> fields (works the same from the offline queue).
+  const kpis = Object.fromEntries(Object.entries(raw).filter(([k, v]) => k.startsWith('kpi_') && String(v).trim() !== '').map(([k, v]) => [k.slice(4), String(v).trim()]))
+  const p = { ...Object.fromEntries(Object.entries(raw).filter(([k]) => !k.startsWith('kpi_'))), kpis }
   const { data, error } = await (await db()).rpc('daily_update_submit', { p })
   if (error) return err(error)
   void wake()

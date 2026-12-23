@@ -101,11 +101,12 @@ export function WhatsAppSheet({ lead, templates, me, onClose }: { lead: Lead; te
 }
 
 /* ---------------- Caller script ---------------- */
-export function Script({ text, lead, me }: { text: string; lead?: Lead; me: string }) {
+export function Script({ text, lead, me, brain = [] }: { text: string; lead?: Lead; me: string; brain?: { id: string; title: string }[] }) {
   const body = lead ? fillTemplate(text, lead, me) : text
   return (
     <details className="card group">
       <summary className="flex min-h-12 items-center gap-2 px-4 font-semibold"><ScrollText size={18} className="text-blue-text" /> Caller script & objections</summary>
+      {brain.length > 0 && <div className="flex flex-wrap gap-2 border-t border-line px-4 py-2.5"><span className="self-center text-xs font-semibold text-muted">From Brain:</span>{brain.map((b) => <a key={b.id} href={`/brain/${b.id}`} target="_blank" rel="noreferrer" className="rounded-full bg-tint px-2.5 py-1 text-xs font-semibold text-blue-text">{b.title}</a>)}</div>}
       <div className="whitespace-pre-wrap border-t border-line px-4 py-3 text-sm leading-relaxed">{body}</div>
     </details>
   )
@@ -216,7 +217,7 @@ export function AddTask({ people, leadId, leadName, meetingId, meId, meRole, adm
   const review = Boolean(meetingId) || (role !== 'admin' && who !== meId)
   const chosen = people.find((p) => p.id === who)
   const found = people.filter((p) => !q || p.full_name.toLowerCase().includes(q.toLowerCase()))
-  const roleName = (x: string) => (x === 'admin' ? 'Admin' : x === 'manager' ? 'Manager' : 'Caller')
+  const roleName = (x: string) => (x === 'admin' ? 'Admin' : x === 'manager' ? 'Manager' : 'Member')
   const save = (f: FormData) => {
     const p = { title: String(f.get('title')), description: String(f.get('description') ?? ''), type: String(f.get('type')), assignee_id: who, priority: String(f.get('priority')), due_at: istToIso(due), proof_required: f.get('proof') === 'on', lead_id: leadId ?? '', meeting_id: meetingId ?? '', source_quote: String(f.get('quote') ?? ''), source_ts: String(f.get('ts') ?? '') }
     if (!navigator.onLine) { try { localStorage.setItem(KEY, JSON.stringify({ title: p.title, description: p.description })) } catch {}; setR({ ok: false, message: 'You are offline. Your task is saved as a draft on this phone. Send it again when online.' }); return }
