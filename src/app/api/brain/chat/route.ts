@@ -1,10 +1,10 @@
-import Anthropic from '@anthropic-ai/sdk'
 import { after } from 'next/server'
-import { buildContext, cite, cleanActions, cost, mask, MAX_TOKENS, reserve, serverSecret, TOOL, type ModelId, type Usage } from '@/lib/brain-ai'
+import { apiKey, buildContext, cite, cleanActions, cost, mask, MODELS, reserve, serverSecret, type ModelId, type Usage } from '@/lib/brain-ai'
+import { AiError, streamAnswer, type Turn } from '@/lib/brain-provider'
 import type { AiAction, Msg } from '@/lib/brain-types'
 import { db } from '@/lib/supabase'
 
-// Brain chat. The Claude API key is read here, on the server, and nowhere else. It is never sent to the browser, logged or stored.
+// Brain chat. The AI key is read on the server, and nowhere else. It is never sent to the browser, logged or stored.
 export const maxDuration = 60
 const uuid = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v) ? v : null)
 const bad = (message: string, status = 400) => Response.json({ ok: false, message }, { status })
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   const { data: me } = await c.from('users').select('id,full_name,role').eq('id', auth.user.id).maybeSingle()
   if (!me) return bad('Your login is switched off.', 403)
   let chat = uuid(body?.chat), task = uuid(body?.task), lead = uuid(body?.lead)
-  const history: Anthropic.MessageParam[] = []
+  const history: Turn[] = []
   if (chat) {
     const { data: ch } = await c.from('brain_chats').select('id,task_id,lead_id').eq('id', chat).eq('user_id', me.id).maybeSingle()
     if (!ch) return bad('Chat not found.', 404)
@@ -52,9 +52,14 @@ export async function POST(req: Request) {
   const status = st as { enabled: boolean; connected: boolean; model: ModelId } | null
   if (!status?.connected) return single('not_connected')
   if (!status.enabled) return single('off')
+  if (!MODELS[status.model] || !apiKey(MODELS[status.model].provider)) return single('not_connected')
+  const provider = MODELS[status.model].provider
+  if (provider === 'groq') history.splice(0, Math.max(0, history.length - 4))      // the free plan allows short prompts only
+  if (provider === 'groq') for (const m of history) m.content = m.content.slice(0, 800)
+  while (history[0]?.role === 'assistant') history.shift()
 
-  const ctx = await buildContext(c, me, q, task, lead)
-  const messages: Anthropic.MessageParam[] = [...history, { role: 'user', content: `${ctx.context}\n\n${mask(q)}` }]
+  const ctx = await buildContext(c, me, q, task, lead, provider)
+  const messages: Turn[] = [...history, { role: 'user', content: `${ctx.context}\n\n${mask(q)}` }]
   const hold = reserve(status.model, JSON.stringify(messages).length + ctx.system[0].text.length + 3000)
   const { data: b, error } = await c.rpc('ai_begin', { p_secret: secret, p_chat: chat, p_q: q, p_task: task, p_lead: lead, p_reserve: hold })
   if (error) return bad(error.code === 'P0001' ? error.message : 'Brain could not answer. Try again.')
@@ -67,29 +72,22 @@ export async function POST(req: Request) {
   const send = (o: unknown) => { try { out.enqueue(line(o)) } catch { /* the person closed the chat; the answer is still saved */ } }
   const work = (async () => {
     send({ t: 'start', chat })
-    let text = '', notice: string | null = null, actions: AiAction[] = []
+    let text = '', notice: string | null = null, actions: AiAction[] = [], model: ModelId = status.model
     const u: Usage = { tokens_in: 0, tokens_out: 0, cache_read: 0, cache_write: 0 }
-    const finish = (content: string | null, extra: object = {}) => c.rpc('ai_finish', { p_secret: secret, p_chat: chat, p_day: begin.day, p_reserve: hold, p: { ...u, cost_usd: cost(status.model, u), model: status.model, content, ...extra } })
+    const finish = (content: string | null, extra: object = {}) => c.rpc('ai_finish', { p_secret: secret, p_chat: chat, p_day: begin.day, p_reserve: hold, p: { ...u, cost_usd: cost(model, u), model, content, ...extra } })
     try {
-      const ai = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY!.trim(), timeout: 40_000, maxRetries: 1 })
-      const s = ai.messages.stream({ model: status.model, max_tokens: MAX_TOKENS, system: ctx.system, tools: [TOOL], messages, output_config: { effort: 'low' } })
-      s.on('streamEvent', (e) => {
-        if (e.type === 'message_start') { const m = e.message.usage; u.tokens_in = m.input_tokens; u.cache_read = m.cache_read_input_tokens ?? 0; u.cache_write = m.cache_creation_input_tokens ?? 0; u.tokens_out = m.output_tokens }
-        if (e.type === 'message_delta') u.tokens_out = e.usage.output_tokens
-      })
-      s.on('text', (d) => { text += d; send({ t: 'delta', text: d }) })
-      const stop = setTimeout(() => s.abort(), 45_000)
-      const final = await s.finalMessage().finally(() => clearTimeout(stop))
-      for (const block of final.content) if (block.type === 'tool_use' && block.name === TOOL.name) actions = cleanActions(block.input, ctx.refs, { task, lead })
-      if (final.stop_reason === 'refusal') { text = 'I cannot help with that one. Please ask your manager or Admin.'; actions = [] }
-      else if (final.stop_reason === 'max_tokens') notice = 'The answer reached its length limit. Ask “continue” for the rest.'
+      const final = await streamAnswer(status.model, { system: ctx.system, messages, usage: u, onText: (d) => { text += d; send({ t: 'delta', text: d }) } })
+      model = final.model
+      if (final.tool) actions = cleanActions(final.tool, ctx.refs, { task, lead })
+      if (final.stop === 'refusal') { text = 'I cannot help with that one. Please ask your manager or Admin.'; actions = [] }
+      else if (final.stop === 'length') notice = 'The answer reached its length limit. Ask “continue” for the rest.'
       if (!text.trim()) text = actions.length ? 'Here is what I suggest. Check it, then tap to do it.' : 'I could not write an answer to that. Try asking in other words.'
     } catch (e) {
-      const st = e instanceof Anthropic.APIError ? e.status : undefined
+      const st = e instanceof AiError ? e.status : undefined
       console.error('brain ai', st ?? (e as Error).name)          // status only: no question, no key
       if (!text.trim()) {
         await finish(null)
-        const r = await search('api_down', true)
+        const r = await search(st === 429 && provider === 'groq' ? 'free_limit' : 'api_down', true)
         send('error' in r ? { t: 'error', message: r.error } : { t: 'done', ...r }); return
       }
       if (!u.tokens_out || u.tokens_out < text.length / 4) u.tokens_out = Math.ceil(text.length / 3)

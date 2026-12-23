@@ -1,8 +1,8 @@
 'use server'
 
-import Anthropic from '@anthropic-ai/sdk'
 import { revalidatePath } from 'next/cache'
-import { MODELS, serverSecret, type ModelId } from './brain-ai'
+import { apiKey, MODELS, serverSecret, type ModelId } from './brain-ai'
+import { testKey } from './brain-provider'
 import type { AiAction, Chat, Msg } from './brain-types'
 import { addNote, createTask, setTaskStatus } from './lead-actions'
 import { getMe, requireAdmin } from './session'
@@ -67,21 +67,16 @@ const istEvening = (days: number) => `${new Date(Date.now() + 330 * 60000 + days
 /** Checks the key that Admin put in Vercel with one tiny question, then switches AI answers on. The key itself is never shown or stored. */
 export async function connectAi(): Promise<R> {
   await requireAdmin()
-  const secret = serverSecret()
-  if (!secret) return { ok: false, message: 'No key found on the server yet. Add ANTHROPIC_API_KEY in Vercel, then redeploy.' }
   const c = await db()
   const { data: s } = await c.from('app_settings').select('value').eq('key', 'brain_ai').maybeSingle()
-  const model = ((s?.value as { model?: string })?.model ?? 'claude-haiku-5-5') as ModelId
-  try {
-    await new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY!.trim(), timeout: 20_000, maxRetries: 1 }).messages.create({ model, max_tokens: 200, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'Reply with the word OK.' }] })
-  } catch (e) {
-    const st = e instanceof Anthropic.APIError ? e.status : 0
-    const low = e instanceof Anthropic.APIError && /credit|billing/i.test(e.message)
-    return { ok: false, message: low ? 'The key works, but the Claude account has no credit. Add credit in the Claude Console.' : st === 401 ? 'Claude did not accept this key. Copy it again from the Claude Console into Vercel, then redeploy.' : st === 403 || st === 404 ? `This key cannot use ${MODELS[model].label}. Pick the other model or check the key’s access.` : st === 429 ? 'Claude says too many requests or no credit. Check credit in the Claude Console, then try again.' : 'Claude did not answer. Try again in a minute.' }
-  }
+  const model = ((s?.value as { model?: string })?.model ?? 'openai/gpt-oss-120b') as ModelId
+  const m = MODELS[model], free = m.provider === 'groq', name = free ? 'Groq' : 'Claude', secret = serverSecret()
+  if (!secret || !apiKey(m.provider)) return { ok: false, message: `No key found on the server yet. Add ${free ? 'GROQ_API_KEY' : 'ANTHROPIC_API_KEY'} in Vercel, then redeploy.` }
+  const t = await testKey(model)
+  if (t.status !== 200 && !(free && t.status === 429)) return { ok: false, message: /credit|billing/i.test(t.detail) ? 'The key works, but the account has no credit.' : t.status === 401 ? `${name} did not accept this key. Copy it again into Vercel, then redeploy.` : t.status === 403 || t.status === 404 ? `This key cannot use ${m.label}. Pick another model below, save, and try again.` : `${name} did not answer. Try again in a minute.` }
   const { error } = await c.rpc('ai_connect', { p_secret: secret })
   if (error) return fail(error)
-  revalidatePath('/settings/brain-ai'); return { ok: true, message: 'Connected. Brain now answers with Claude.' }
+  revalidatePath('/settings/brain-ai'); return { ok: true, message: 'Connected. Brain now writes answers.' }
 }
 export async function saveAiSettings(p: { enabled: boolean; model: string; daily_cap: number; monthly_cap_inr: number; usd_inr: number }): Promise<R> {
   await requireAdmin()

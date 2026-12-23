@@ -17,7 +17,7 @@ const ADMIN = [
   { href: '/settings/note-taker', label: 'Note taker', text: 'NaukriSala Notes: auto-join, pause, removed series, email settings.', icon: Video },
   { href: '/settings/working-hours', label: 'Working hours', text: 'Used for the first-call time limit on new leads.', icon: Clock },
   { href: '/settings/audit', label: 'Audit log', text: 'Who changed what, and when.', icon: ClipboardList },
-  { href: '/settings/brain-ai', label: 'Brain AI', text: 'Claude connection, model, message and money limits, usage, chat log.', icon: Sparkles },
+  { href: '/settings/brain-ai', label: 'Brain AI', text: 'AI connection, model, limits, usage, chat log.', icon: Sparkles },
   { href: '/settings/data', label: 'Data and Trash', text: 'Delete all sample data in one tap. Restore or permanently delete items.', icon: Trash2 },
 ]
 

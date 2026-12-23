@@ -129,6 +129,7 @@ r = await div.rpc('brain_message_mark', { p_id: mid, p_feedback: 1 }); check('Ca
 r = await ask(div, 'peek in', ch); check('Cannot write into another person\'s chat', Boolean(r.error), r)
 r = await aq.from('ai_usage_daily').update({ cost_usd: 0 }).eq('user_id', U.aq).select(); check('Usage cannot be edited', Boolean(r.error) || !r.data?.length)
 r = await tan.rpc('ai_settings_save', { p: { enabled: true, model: 'claude-haiku-5-5', daily_cap: 500, monthly_cap_inr: 99999, usd_inr: 95 } }); check('Only Admin changes limits', Boolean(r.error))
+r = await admin.from('app_settings').select('value').eq('key', 'brain_ai').single(); check('Default is the free model', r.data?.value.model === 'openai/gpt-oss-120b' && r.data.value.daily_cap === 15, r)
 const set = (x) => admin.rpc('ai_settings_save', { p: { enabled: true, model: 'claude-haiku-5-5', daily_cap: 50, monthly_cap_inr: 1000, usd_inr: 95, ...x } })
 await set({ daily_cap: 2 }); await ask(aq); r = await ask(aq); check('Daily cap stops the third message', r.data?.reason === 'daily_cap', r)
 r = await aq.rpc('brain_chat_search', { p_chat: null, p_q: 'How to handle fee objection?', p_task: null, p_lead: null, p_reason: 'daily_cap' }); const sm = (await aq.from('brain_messages').select('*').eq('id', r.data.id).single()).data
@@ -142,5 +143,5 @@ check('80% alert', Number(sql(`select count(*) from notifications where kind='ai
 r = await admin.rpc('ai_usage_report'); check('Usage dashboard counts', r.data?.month_inr > 8 && r.data.people.length === 1 && r.data.departments[0].name, r)
 r = await tan.rpc('ai_usage_report'); check('Dashboard is Admin only', Boolean(r.error))
 r = await div.rpc('ai_context_match', { p_q: 'Kush lead status' }); check('AI context never includes leads the person cannot see', r.data?.leads.length === 0, r)
-sql(`delete from ai_usage_daily; delete from app.ai_state; delete from app.secrets where key='ai_server'; delete from brain_chats`); await set({})
+sql(`delete from ai_usage_daily; delete from app.ai_state; delete from app.secrets where key='ai_server'; delete from brain_chats`); sql(`update app_settings set value='{"enabled":true,"model":"openai/gpt-oss-120b","daily_cap":15,"monthly_cap_inr":1000,"usd_inr":95}' where key='brain_ai'`)
 console.log(`\n${n - failed} of ${n} passed`); process.exit(failed ? 1 : 0)

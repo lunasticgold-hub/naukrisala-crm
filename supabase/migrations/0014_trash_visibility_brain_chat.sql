@@ -1,4 +1,4 @@
--- NaukriSala CRM v3: Trash (30-day restore), Admin/Manager-only team sections, call comments, Brain chat on the Claude API with hard caps.
+-- NaukriSala CRM v3: Trash (30-day restore), Admin/Manager-only team sections, call comments, Brain chat (free AI by default) with hard caps.
 --
 -- Trash design: a deleted record is MOVED out of the live tables into public.trash_items (with everything linked to it), not just flagged.
 -- So no list, count, report, search or AI answer can ever show a deleted record by mistake, and restore puts every row back as it was.
@@ -492,8 +492,8 @@ create function public.lead_comment_search(p_q text) returns table (lead_id uuid
   where char_length(btrim(p_q)) >= 3 and c.note ilike '%' || replace(replace(btrim(p_q), '%', ''), '_', '') || '%' and app.can_see_lead(l.owner_id, l.id) order by c.lead_id, c.created_at desc limit 300
 $$;
 
----------------------------------------------------------------- Brain chat (Claude API). The API key lives only in the server's environment, never here.
-insert into public.app_settings (key, value) values ('brain_ai', '{"enabled":true,"model":"claude-haiku-5-5","daily_cap":50,"monthly_cap_inr":1000,"usd_inr":95}') on conflict (key) do nothing;
+---------------------------------------------------------------- Brain chat. The AI key lives only in the server's environment, never here.
+insert into public.app_settings (key, value) values ('brain_ai', '{"enabled":true,"model":"openai/gpt-oss-120b","daily_cap":15,"monthly_cap_inr":1000,"usd_inr":95}') on conflict (key) do nothing;
 create table app.ai_state (month text primary key, alerted_80 boolean not null default false, alerted_100 boolean not null default false);
 create table public.brain_chats (
   id uuid primary key default gen_random_uuid(), user_id uuid not null references public.users on delete cascade, title text not null,
@@ -535,7 +535,7 @@ $$;
 create function public.ai_settings_save(p jsonb) returns void language plpgsql security definer set search_path = '' as $$
 begin
   perform app.require_admin();
-  if p->>'model' not in ('claude-haiku-5-5','claude-sonnet-5-6') then raise exception 'Pick a model from the list.' using errcode = 'P0001', hint = 'model'; end if;
+  if p->>'model' not in ('openai/gpt-oss-120b','openai/gpt-oss-20b','qwen/qwen3.8-27b','claude-haiku-5-5','claude-sonnet-5-6') then raise exception 'Pick a model from the list.' using errcode = 'P0001', hint = 'model'; end if;
   if coalesce((p->>'daily_cap')::int, 0) not between 1 and 500 then raise exception 'Daily messages per person: 1 to 500.' using errcode = 'P0001', hint = 'daily_cap'; end if;
   if coalesce((p->>'monthly_cap_inr')::int, -1) not between 0 and 100000 then raise exception 'Monthly cap: ₹0 to ₹1,00,000.' using errcode = 'P0001', hint = 'monthly_cap_inr'; end if;
   if coalesce((p->>'usd_inr')::numeric, 0) not between 50 and 200 then raise exception 'Rupees per dollar should be between 50 and 200.' using errcode = 'P0001', hint = 'usd_inr'; end if;
@@ -609,6 +609,7 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('kind', 'brain', 'id', h.id, 'title', h.title, 'snippet', replace(replace(h.snippet, '[[', ''), ']]', ''))), '[]') into hits from public.brain_search(p_q, null, 5, true) h;
   note := case p_reason when 'daily_cap' then 'You have used today''s ' || (s->>'daily_cap') || ' AI messages. Until tomorrow Brain shows search results.'
     when 'monthly_cap' then 'The team''s monthly AI budget is used up, so Brain is in search-only mode. Admin has been told.'
+    when 'free_limit' then 'The free AI limit is used up for now, so here are search results. Try again in a few minutes. If it stays like this, the daily limit is over until tomorrow.'
     when 'api_down' then 'The AI did not respond just now, so here are search results. Try again in a minute.'
     when 'off' then 'Admin has switched AI answers off. Brain is in search-only mode.'
     else 'AI answers are not connected yet, so Brain is in search-only mode.' || case when app.is_admin() then ' Set it up in Settings → Brain AI.' else ' Admin can connect them in Settings.' end end;

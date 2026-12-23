@@ -4,21 +4,28 @@ import { createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AiAction, Citation } from './brain-types'
 
-/** Prices in USD per million tokens. Source: platform.claude.com/docs/en/about-claude/pricing (checked 23 Dec 2026). */
+/** Free: Groq's Free plan (no card). It cannot charge money: over the limit it returns an error. Limits per model on 22 Dec 2026: 10 requests and 8,000 tokens a minute, 100 requests and 200,000 tokens a day (console.groq.com/docs/rate-limits).
+ *  Paid: Claude prices in USD per million tokens (platform.claude.com/docs/en/about-claude/pricing, checked 23 Dec 2026). */
 export const MODELS = {
-  'claude-haiku-5-5': { label: 'Claude Haiku 5.5', in: 0.1, out: 0.5, write: 0.125, read: 0.01 },
-  'claude-sonnet-5-6': { label: 'Claude Sonnet 5.6', in: 2, out: 10, write: 2.5, read: 0.1 },
+  'openai/gpt-oss-120b': { provider: 'groq', label: 'GPT-OSS 120B on Groq (free)', in: 0, out: 0, write: 0, read: 0 },
+  'openai/gpt-oss-20b': { provider: 'groq', label: 'GPT-OSS 20B on Groq (free, faster)', in: 0, out: 0, write: 0, read: 0 },
+  'qwen/qwen3.8-27b': { provider: 'groq', label: 'Qwen 3.8 27B on Groq (free)', in: 0, out: 0, write: 0, read: 0 },
+  'claude-haiku-5-5': { provider: 'claude', label: 'Claude Haiku 5.5 (paid)', in: 0.1, out: 0.5, write: 0.125, read: 0.01 },
+  'claude-sonnet-5-6': { provider: 'claude', label: 'Claude Sonnet 5.6 (paid)', in: 2, out: 10, write: 2.5, read: 0.1 },
 } as const
 export type ModelId = keyof typeof MODELS
-export const MAX_TOKENS = 2500          // per answer, thinking included
-const MAX_CONTEXT_CHARS = 60_000        // far below Haiku's 100,000-token price step
+export const FREE_MODELS = (Object.keys(MODELS) as ModelId[]).filter((m) => MODELS[m].provider === 'groq')
+export const MAX_TOKENS = { groq: 1500, claude: 2500 }          // per answer, thinking included
+/** Characters of Brain and CRM text per question. The free plan allows 8,000 tokens a minute, so there only the best matching pages are sent. */
+const LIMIT = { groq: { brain: 8000, pages: 3, page: 2600, crm: 6000 }, claude: { brain: 60_000, pages: 8, page: 7000, crm: 60_000 } }
+export const apiKey = (p: 'groq' | 'claude') => (p === 'groq' ? process.env.GROQ_API_KEY : process.env.ANTHROPIC_API_KEY)?.trim() || null
 
 export type Usage = { tokens_in: number; tokens_out: number; cache_read: number; cache_write: number }
 export const cost = (m: ModelId, u: Usage) => { const p = MODELS[m]; return (u.tokens_in * p.in + u.tokens_out * p.out + u.cache_read * p.read + u.cache_write * p.write) / 1e6 }
 /** Highest possible cost of one answer, reserved before calling. 2 characters per token is deliberately pessimistic. */
-export const reserve = (m: ModelId, chars: number) => cost(m, { tokens_in: 0, cache_read: 0, cache_write: Math.ceil(chars / 2) + 1500, tokens_out: MAX_TOKENS })
+export const reserve = (m: ModelId, chars: number) => cost(m, { tokens_in: 0, cache_read: 0, cache_write: Math.ceil(chars / 2) + 1500, tokens_out: MAX_TOKENS.claude })
 /** Proves to the database that a request comes from this server, without the key ever leaving it. */
-export const serverSecret = () => { const k = process.env.ANTHROPIC_API_KEY?.trim(); return k ? createHash('sha256').update('naukrisala-ai:' + k).digest('hex') : null }
+export const serverSecret = () => { const k = [apiKey('groq'), apiKey('claude')].filter(Boolean).join('|'); return k ? createHash('sha256').update('naukrisala-ai:' + k).digest('hex') : null }
 
 /** Phone numbers and emails never leave the CRM. */
 export function mask(t: string) {
@@ -70,19 +77,20 @@ const clip = (s: string | null | undefined, n: number) => { const t = (s ?? '').
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'not set')
 
 /** Everything the model may see. Read with the person's own login, so the database's access rules decide what is in it. */
-export async function buildContext(c: SupabaseClient, me: { id: string; full_name: string; role: string }, q: string, taskId: string | null, leadId: string | null) {
+export async function buildContext(c: SupabaseClient, me: { id: string; full_name: string; role: string }, q: string, taskId: string | null, leadId: string | null, provider: 'groq' | 'claude') {
+  const lim = LIMIT[provider]
   const refs = new Map<string, Citation>()
   const { data: all } = await c.from('brain_pages').select('id,title,section,page_type,body').eq('status', 'published').order('id').limit(400)
   let pages = (all ?? []) as { id: string; title: string; section: string; page_type: string; body: string }[]
   let cached = true
-  if (pages.reduce((s, p) => s + p.body.length + 80, 0) > MAX_CONTEXT_CHARS) {
+  if (pages.reduce((s, p) => s + p.body.length + 80, 0) > lim.brain) {
     cached = false
-    const { data: hits } = await c.rpc('brain_search', { p_q: q, p_section: null, p_limit: 8, p_published_only: true })
+    const { data: hits } = await c.rpc('brain_search', { p_q: q, p_section: null, p_limit: lim.pages, p_published_only: true })
     const order = ((hits ?? []) as { id: string }[]).map((h) => h.id)
-    pages = order.map((id) => pages.find((p) => p.id === id)).filter((p): p is (typeof pages)[number] => Boolean(p)).map((p) => ({ ...p, body: clip(p.body, 7000) }))
+    pages = order.map((id) => pages.find((p) => p.id === id)).filter((p): p is (typeof pages)[number] => Boolean(p)).map((p) => ({ ...p, body: clip(p.body, lim.page) }))
   }
   const brain = pages.map((p, i) => { refs.set(`B${i + 1}`, { kind: 'brain', id: p.id, title: p.title }); return `<page ref="B${i + 1}" title="${p.title.replace(/"/g, "'")}" section="${p.section}">\n${p.body}\n</page>` }).join('\n')
-  const system: Anthropic.TextBlockParam[] = [{ type: 'text', text: RULES + '\n\n<brain_pages>\n' + (mask(brain) || 'No Brain page is published yet.') + '\n</brain_pages>', ...(cached ? { cache_control: { type: 'ephemeral' as const } } : {}) }]
+  const system: Anthropic.TextBlockParam[] = [{ type: 'text', text: RULES + '\n\n<brain_pages>\n' + (mask(brain) || (all?.length ? 'No Brain page matches this question.' : 'No Brain page is published yet.')) + '\n</brain_pages>', ...(cached ? { cache_control: { type: 'ephemeral' as const } } : {}) }]
 
   const { data: match } = await c.rpc('ai_context_match', { p_q: q })
   const m = (match ?? { leads: [], tasks: [] }) as { leads: string[]; tasks: string[] }
@@ -119,7 +127,7 @@ export async function buildContext(c: SupabaseClient, me: { id: string; full_nam
   const open = ((mine ?? []) as { id: string; title: string; status: string; due_at: string | null; block_reason: string | null }[]).filter((t) => !tids.includes(t.id))
   if (open.length) out.push(`<my_open_tasks>\n${open.map((t) => `- [${tref(t.id, t.title)}] ${clip(t.title, 140)} · ${t.status} · due ${when(t.due_at)}${t.block_reason ? ` · blocked: ${clip(t.block_reason, 150)}` : ''}`).join('\n')}\n</my_open_tasks>`)
   const head = `Person asking: ${me.full_name.split(' ')[0]} (${me.role === 'admin' ? 'Admin' : me.role === 'manager' ? 'Manager' : 'Member'}). Now: ${when(new Date().toISOString())} IST.${focusT ? ` The question is about task ${focusT}.` : ''}${focusL ? ` The question is about lead ${focusL}.` : ''}`
-  return { system, context: mask(`<crm_context>\n${head}\n${out.join('\n')}\n</crm_context>`), refs }
+  return { system, context: `<crm_context>\n${head}\n${clip(mask(out.join('\n')), lim.crm)}\n</crm_context>`, refs }
 }
 
 /** Turns [B1] marks into numbered links and lists the sources actually used. Unknown marks are dropped. */

@@ -1,7 +1,7 @@
 import { Back } from '@/components/back'
 import { BrainAiSettings, type Report } from '@/components/brain-ai-settings'
 import { PageHead } from '@/components/ui'
-import { cost, MODELS, serverSecret, type ModelId } from '@/lib/brain-ai'
+import { apiKey, cost, MODELS, serverSecret, type ModelId } from '@/lib/brain-ai'
 import { requireAdmin } from '@/lib/session'
 import { db } from '@/lib/supabase'
 
@@ -16,8 +16,8 @@ export default async function Page() {
   return (
     <div className="mx-auto max-w-3xl">
       <Back />
-      <PageHead title="Brain AI" sub="Ask Brain runs on the Claude API. You control the model, the limits and the money." />
-      <BrainAiSettings r={r as Report} hasKey={Boolean(secret)} connected={Boolean((s as { connected?: boolean } | null)?.connected)} models={(Object.keys(MODELS) as ModelId[]).map((id) => ({ id, label: MODELS[id].label, perMsg: cost(id, typical) }))} />
+      <PageHead title="Brain AI" sub="Ask Brain runs on a free AI service. You control the model and the limits." />
+      <BrainAiSettings r={r as Report} hasKey={Boolean(apiKey(MODELS[(r as Report).settings.model as ModelId]?.provider ?? 'groq'))} connected={Boolean((s as { connected?: boolean } | null)?.connected)} models={(Object.keys(MODELS) as ModelId[]).filter((id) => MODELS[id].provider === 'groq' || apiKey('claude') || (r as Report).settings.model === id).map((id) => ({ id, free: MODELS[id].provider === 'groq', label: MODELS[id].label, perMsg: cost(id, typical) }))} />
     </div>
   )
 }
