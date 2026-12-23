@@ -51,7 +51,7 @@ r = await div.from('users').select('id,phone'); check('Divyanka cannot read othe
 await svc.from('leads').insert([{ full_name: 'Lead One', mobile: '+919000000001', owner_id: old }, { full_name: 'Lead Two', mobile: '+919000000002', owner_id: null }])
 r = await div.from('leads').select('id,mobile'); check('Divyanka cannot see lead phone numbers', r.data?.length === 0, r.data)
 r = await aq.from('leads').select('id'); check('Calling member still sees own leads', r.data?.length === 1, r.data)
-r = await tan.from('leads').select('id'); check('Manager sees unowned + chain leads', r.data?.length >= 1, r.data)
+r = await tan.from('leads').select('id'); check('Manager does not see unassigned leads', !r.error && !r.data.some((l) => l.id === sql(`select id from leads where full_name='Lead Two'`)), r.data)
 
 console.log('\nTasks: assign, update, comment, progress, private')
 r = await admin.rpc('task_create', { p: { title: 'Design Batch 9 reel cover', assignee_id: U.divyanka, priority: 'high', due_at: new Date(Date.now() + 36e5).toISOString() } })

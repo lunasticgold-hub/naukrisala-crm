@@ -18,7 +18,7 @@ const Err = ({ r, f }: { r: Result; f?: string }) => (r && !r.ok && (f ? r.field
 const Select = (p: React.ComponentProps<'select'>) => <select {...p} className={inputClass} />
 
 /* ---------------- Add lead ---------------- */
-export function AddLead({ courses, people, canAssign, onClose }: { courses: string[]; people: Person[]; canAssign: boolean; onClose: () => void }) {
+export function AddLead({ courses, people, canAssign, manager = false, onClose }: { courses: string[]; people: Person[]; canAssign: boolean; manager?: boolean; onClose: () => void }) {
   const router = useRouter(); const toast = useToast()
   const [r, setR] = useState<(Result & { id?: string }) | null>(null)
   const [dup, setDup] = useState<{ id?: string; name?: string; owner?: string } | null>(null)
@@ -58,8 +58,8 @@ export function AddLead({ courses, people, canAssign, onClose }: { courses: stri
           <Field label="Source"><Select name="source" defaultValue="Manual">{SOURCES.filter((s) => s !== 'CSV Import').map((s) => <option key={s}>{s}</option>)}</Select></Field>
         </div>
         {canAssign && (
-          <Field label="Assign to" hint="Leave on Auto and the next caller gets it.">
-            <Select name="owner_id" defaultValue=""><option value="">Auto (round-robin)</option>{people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</Select>
+          <Field label="Assign to" hint={manager ? 'Leave it on Me to keep this lead.' : 'If you leave this on Automatic, the lead stays unassigned unless auto-assign is on.'}>
+            <Select name="owner_id" defaultValue=""><option value="">{manager ? 'Me' : 'Automatic'}</option>{people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</Select>
           </Field>
         )}
         <button type="button" onClick={() => setMore(!more)} className={button('ghost', 'sm')}>{more ? 'Fewer details' : 'More details'}</button>

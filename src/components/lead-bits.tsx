@@ -1,8 +1,8 @@
-import { Flame, Phone } from 'lucide-react'
+import { Flame, Phone, UserPlus } from 'lucide-react'
 import Link from 'next/link'
 import { dueState, PRIORITY, shortWhen, stageOf, type Lead, type Stage } from '@/lib/leads'
 import { showPhone } from '@/lib/format'
-import { Avatar } from './ui'
+import { Avatar, button } from './ui'
 
 export const StagePill = ({ stage }: { stage: Stage }) => {
   const s = stageOf(stage)
@@ -19,7 +19,7 @@ export function DueText({ iso, prefix = 'Follow-up' }: { iso: string | null; pre
 const clean = (n: string) => n.replace('[Sample] ', '')
 
 /** Lead card for phone lists and Kanban. */
-export function LeadCard({ lead, owner, compact = false }: { lead: Lead; owner?: string; compact?: boolean }) {
+export function LeadCard({ lead, owner, onAssign, compact = false }: { lead: Lead; owner?: string; onAssign?: (l: Lead) => void; compact?: boolean }) {
   const overdue = dueState(lead.next_follow_up_at) === 'overdue'
   return (
     <div className={`card relative p-3.5 ${overdue ? 'border-l-4 border-l-bad' : ''}`}>
@@ -36,7 +36,7 @@ export function LeadCard({ lead, owner, compact = false }: { lead: Lead; owner?:
         <DueText iso={lead.next_follow_up_at} />
       </div>
       <div className="mt-2 flex items-center gap-2">
-        {owner ? <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted"><Avatar name={owner} size={22} /><span className="truncate">{owner}</span></span> : <span className="text-xs font-semibold text-warn">Unassigned</span>}
+        {owner ? <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted"><Avatar name={owner} size={22} /><span className="truncate">{owner}</span>{onAssign && <button onClick={() => onAssign(lead)} aria-label={`Change who has ${clean(lead.full_name)}`} className="relative z-10 min-h-9 shrink-0 px-1.5 font-semibold text-blue-text hover:underline">Change</button>}</span> : onAssign ? <button onClick={() => onAssign(lead)} aria-label={`Assign ${clean(lead.full_name)}`} className={button('secondary', 'sm') + ' relative z-10'}><UserPlus size={16} /> Assign</button> : <span className="text-xs font-semibold text-warn">Unassigned</span>}
         <a href={`tel:${lead.mobile}`} aria-label={`Call ${clean(lead.full_name)}`} className="relative z-10 ml-auto flex size-11 items-center justify-center rounded-full bg-ok-bg text-ok"><Phone size={18} /></a>
       </div>
       {!compact && <p className="sr-only">{showPhone(lead.mobile)}</p>}
