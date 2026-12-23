@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { blockTime, bookCall, cancelCall, decideCall, freeSlots, noShowCall, rescheduleCall, saveOutcome, type Slot } from '@/lib/workspace-actions'
 import { CALL_STATE, istDate, istTime, istWhen, TOPICS, topicLabel, type FounderCall, type FounderSettings } from '@/lib/workspace'
+import { MSG } from '@/lib/google-msg'
 import { Sheet, useToast } from './client'
 import { AddTask } from './lead-forms'
 import { button, Field, inputClass, Pill } from './ui'
@@ -17,7 +18,7 @@ const gcal = (c: FounderCall, title: string) => {
   return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: title, dates: `${f(c.starts_at)}/${f(c.ends_at)}`, details: `${c.agenda}\n\n${c.meet_link ?? ''}`, location: c.meet_link ?? '' })}`
 }
 
-export function ScheduleView({ me, fs, calls, people, tasks, blocks, startBook, startCall, googleOk }: { me: { id: string; role: string }; fs: FounderSettings; calls: FounderCall[]; people: Person[]; tasks: { id: string; title: string }[]; blocks: { id: number; starts_at: string; ends_at: string; reason: string | null }[]; startBook: boolean; startCall?: string; googleOk: boolean }) {
+export function ScheduleView({ me, fs, calls, people, tasks, blocks, startBook, startCall, googleOk, googleReady, gmsg }: { me: { id: string; role: string }; fs: FounderSettings; calls: FounderCall[]; people: Person[]; tasks: { id: string; title: string }[]; blocks: { id: number; starts_at: string; ends_at: string; reason: string | null }[]; startBook: boolean; startCall?: string; googleOk: boolean; googleReady: boolean; gmsg: string }) {
   const router = useRouter()
   const [booking, setBooking] = useState(startBook && !fs.is_founder); const [open, setOpen] = useState<string | null>(startCall ?? null); const [blocking, setBlocking] = useState(false)
   const name = Object.fromEntries(people.map((p) => [p.id, p.full_name]))
@@ -42,7 +43,9 @@ export function ScheduleView({ me, fs, calls, people, tasks, blocks, startBook, 
         {fs.is_founder ? <><button onClick={() => setBlocking(true)} className={button('secondary', 'sm')}><Ban size={18} /> Block time</button><Link href="/settings/schedule" className={button('secondary', 'sm')}><Settings2 size={18} /> Availability</Link></>
           : <button onClick={() => setBooking(true)} className={button('primary', 'sm')}><CalendarPlus size={18} /> Book a call</button>}
       </div>
-      {fs.is_founder && !googleOk && <p className="rounded-lg bg-warn-bg p-3 text-sm text-warn"><b>Google Calendar is not connected.</b> Bookings still work with a Jitsi link, but your other calendar events (and Calendly bookings) cannot block slots. Connect Google in Settings → Note taker.</p>}
+      {gmsg && <p role="status" className={`rounded-lg p-3 text-sm font-medium ${gmsg === 'connected' ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn'}`}>{gmsg === 'connected' ? 'Google Calendar connected. Busy times on it can no longer be booked.' : MSG[gmsg] ?? 'Google sign-in failed. Try again.'}</p>}
+      {fs.is_founder && !googleOk && <div className="flex flex-wrap items-center gap-3 rounded-lg bg-warn-bg p-3 text-sm"><p className="mr-auto min-w-0 flex-1 basis-72 text-warn"><b>Google Calendar is not connected.</b> People can still book, but your other events do not block the times.{!googleReady && ' It needs a one-time setup first.'}</p>
+        {googleReady ? <a href="/api/google/start?for=calendar" className={button('primary', 'sm')}><CalendarPlus size={18} /> Connect Google Calendar</a> : <Link href="/settings/note-taker#google" className={button('secondary', 'sm')}>See the setup steps</Link>}</div>}
       {!fs.is_founder && !upcoming.length && (
         <button onClick={() => setBooking(true)} className="card flex w-full items-center gap-4 p-5 text-left hover:border-blue">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-tint text-blue-text"><CalendarClock size={24} /></span>

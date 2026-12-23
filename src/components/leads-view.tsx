@@ -1,6 +1,6 @@
 'use client'
 
-import { Columns3, Download, LayoutList, Plus, Search, Table2, Trash2, Upload, UserPlus, X } from 'lucide-react'
+import { Columns3, Download, LayoutList, Plus, Search, Table2, Trash2, Upload, UserMinus, UserPlus, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState, useTransition } from 'react'
@@ -127,7 +127,7 @@ export function LeadsView({ leads, people, courses, me }: { leads: Lead[]; peopl
       )}
       {list.length > 300 && view === 'list' && <p className="mt-3 text-center text-sm text-muted">Showing 300 of {list.length}. Search or filter to narrow down.</p>}
       {del && <DeleteSheet kind="lead" ids={sel} what={sel.slice(0, 4).map((id) => leads.find((l) => l.id === id)?.full_name.replace('[Sample] ', '')).join(', ') + (sel.length > 4 ? ` and ${sel.length - 4} more` : '')} onClose={() => setDel(false)} onDone={() => { setDel(false); setSel([]); router.refresh() }} />}
-      {assigning && <AssignSheet leads={assigning} team={team} onClose={() => setAssigning(null)} onDone={() => { setAssigning(null); router.refresh() }} />}
+      {assigning && <AssignSheet leads={assigning} team={team} now={assigning.length === 1 && assigning[0].owner_id ? name[assigning[0].owner_id] ?? 'Someone' : null} canFree={admin} onClose={() => setAssigning(null)} onDone={() => { setAssigning(null); router.refresh() }} />}
       {adding && <AddLead courses={courses} people={me.role === 'manager' ? team.filter((p) => p.id !== me.id) : team} canAssign={boss} manager={me.role === 'manager'} onClose={() => setAdding(false)} />}
     </>
   )
@@ -180,13 +180,14 @@ function Board({ list, name, notes, onMove, onAssign }: { onAssign?: (l: Lead) =
 }
 
 /** One lead: tap a person. Several leads: tick the leads, choose a person, assign. */
-function AssignSheet({ leads, team, onClose, onDone }: { leads: Lead[]; team: Person[]; onClose: () => void; onDone: () => void }) {
+function AssignSheet({ leads, team, now, canFree, onClose, onDone }: { leads: Lead[]; team: Person[]; now: string | null; canFree: boolean; onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const [busy, start] = useTransition(); const one = leads.length === 1 ? leads[0] : null
   const [ids, setIds] = useState<string[]>(one ? [one.id] : []); const [who, setWho] = useState('')
-  const go = (to: string) => start(async () => { const r = await assignLeads(ids, to); toast(r); if (r.ok) onDone() })
+  const go = (to: string | null) => start(async () => { const r = await assignLeads(ids, to); toast(r); if (r.ok) onDone() })
   const clean = (n: string) => n.replace('[Sample] ', '')
   if (one) return (
-    <Sheet title={`Assign ${clean(one.full_name)}`} onClose={onClose}>
+    <Sheet title={now ? `Change who has ${clean(one.full_name)}` : `Assign ${clean(one.full_name)}`} onClose={onClose}>
+      {now && <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-line p-3"><Avatar name={now} size={34} /><span className="mr-auto text-sm">Now with<b className="block text-base">{now}</b></span>{canFree && <button disabled={busy} onClick={() => go(null)} className={button('danger', 'sm')}><UserMinus size={16} /> Unassign</button>}</div>}
       <p className="mb-2 text-sm text-muted">Only the person you choose can open this lead, along with their manager and Admin.</p>
       <ul className="divide-y divide-line">{team.filter((p) => p.id !== one.owner_id).map((p) => <li key={p.id}><button disabled={busy} onClick={() => go(p.id)} className="flex min-h-14 w-full items-center gap-3 text-left font-medium hover:bg-tint/60"><Avatar name={p.full_name} size={34} />{p.full_name}</button></li>)}</ul>
     </Sheet>

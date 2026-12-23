@@ -40,7 +40,7 @@ export async function setStage(id: string, stage: Stage, reason?: string): Promi
 export async function assignLeads(ids: string[], owner: string | null): Promise<R> {
   const { data, error } = await (await db()).rpc('lead_assign', { p_ids: ids, p_owner: owner })
   if (error) return err(error)
-  refresh(ids.length === 1 ? ids[0] : undefined); return ok(`${data} lead${data === 1 ? '' : 's'} assigned.`)
+  refresh(ids.length === 1 ? ids[0] : undefined); return ok(owner ? `${data} lead${data === 1 ? '' : 's'} assigned. They get a notification.` : `${data} lead${data === 1 ? '' : 's'} unassigned. Only you can see ${data === 1 ? 'it' : 'them'} now.`)
 }
 export async function bulkStage(ids: string[], stage: Stage): Promise<R> {
   const { data, error } = await (await db()).rpc('lead_bulk_stage', { p_ids: ids, p_stage: stage })

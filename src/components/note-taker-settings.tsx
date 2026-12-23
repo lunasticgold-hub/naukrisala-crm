@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { googleDisconnect } from '@/lib/free-actions'
 import { saveNoteTaker } from '@/lib/meeting-actions'
+import { MSG } from '@/lib/google-msg'
 import { ago, shortWhen } from '@/lib/leads'
 import type { NoteTaker } from '@/lib/meetings'
 import { useToast } from './client'
@@ -13,7 +14,6 @@ import { button, inputClass } from './ui'
 type NT = NoteTaker & { jitsi_url?: string | null; delete_transcripts?: boolean; whisper_model?: string; llm_model?: string; llm_fallback?: 'on' | 'off' }
 type G = { email: string; connected_at: string; scopes: string } | null
 type Srv = { heartbeat_at: string | null; info: { recordings_bytes?: number; disk_free?: number; disk_total?: number; jitsi_url?: string | null } } | null
-const MSG: Record<string, string> = { connected: 'Google connected.', cancelled: 'Google sign-in was cancelled.', expired: 'That sign-in took too long. Try again.', failed: 'Google sign-in failed. Try again.', setup: 'Google sign-in is not set up for this CRM yet (see the steps below).' }
 const MODELS: [string, string][] = [['large-v3-turbo', 'Best for Hindi/Hinglish (recommended, ~30–60 min per meeting hour)'], ['medium', 'Faster, a little less accurate (~20–40 min)'], ['small', 'Fastest, for weak computers (~10–15 min, weaker Hindi)']]
 
 export function NoteTakerSettings({ s, google, googleReady, server, deletions, msg }: { s: NT; google: G; googleReady: boolean; server: Srv; deletions: { id: number; action: string; entity_name: string; changes: { bytes?: number }; created_at: string }[]; msg: string }) {
@@ -37,7 +37,7 @@ export function NoteTakerSettings({ s, google, googleReady, server, deletions, m
         <Link href="/settings/server" className="ml-2 text-sm font-semibold text-blue-text underline">Free server health</Link>
       </section>
 
-      <section className="card space-y-3 p-5">
+      <section id="google" className="card scroll-mt-20 space-y-3 p-5">
         <h2 className="text-lg font-semibold">Google Calendar + Gmail</h2>
         <p className="text-sm text-muted">Shows your upcoming meetings with Record / Upload buttons, and sends notes from your own Gmail only when you tap Send. Free Gmail sends up to about 500 emails a day.</p>
         {google ? <>
@@ -47,7 +47,7 @@ export function NoteTakerSettings({ s, google, googleReady, server, deletions, m
           <div className="rounded-lg bg-warn-bg p-3 text-sm text-warn">
             <p className="font-semibold">One-time Google setup needed (free, about 10 minutes)</p>
             <ol className="mt-1 list-decimal space-y-1 pl-5">
-              <li>console.cloud.google.com → new project “NaukriSala CRM” → enable <b>Gmail API</b> and <b>Google Calendar API</b>.</li>
+              <li>console.cloud.google.com → new project “NaukriSala CRM” → enable <b>Google Calendar API</b> (and <b>Gmail API</b> only if you want to email meeting notes).</li>
               <li>OAuth consent screen: External, add your Gmail as a test user, then <b>Publish app</b> (so sign-in does not expire every 7 days). Google shows an “unverified app” notice to you; tap Continue.</li>
               <li>Credentials → OAuth client (Web). Redirect address: <code className="break-all">https://naukrisala-crm.vercel.app/api/google/callback</code></li>
               <li>Put the Client ID and secret into Vercel → naukrisala-crm → Settings → Environment Variables as <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code>, then redeploy. Never in chat.</li>

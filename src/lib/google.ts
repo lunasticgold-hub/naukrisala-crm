@@ -12,8 +12,9 @@ const key = () => createHash('sha256').update(`naukrisala-google:${process.env.G
 export const seal = (t: string) => { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', key(), iv); const ct = Buffer.concat([c.update(t, 'utf8'), c.final()]); return Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64') }
 const open = (b64: string) => { const b = Buffer.from(b64, 'base64'), d = createDecipheriv('aes-256-gcm', key(), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8') }
 
-export function authUrl(state: string) {
-  const q = new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: `${site()}/api/google/callback`, response_type: 'code', scope: SCOPES.join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state })
+/** From Schedule only the calendar is asked for. Gmail is asked for only on the Note taker page. */
+export function authUrl(state: string, calendarOnly = false) {
+  const q = new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: `${site()}/api/google/callback`, response_type: 'code', scope: SCOPES.filter((s) => !calendarOnly || !s.includes('gmail')).join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state })
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`
 }
 export async function exchange(code: string) {

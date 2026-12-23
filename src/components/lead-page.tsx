@@ -57,7 +57,7 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
               <button onClick={() => setOpen('stage')} aria-label="Change stage"><StagePill stage={lead.stage} /></button>
               <PriorityTag p={lead.priority} />
               {lead.owner_id ? <PersonLink id={lead.owner_id} on={boss || lead.owner_id === me.id} className="flex items-center gap-1 text-sm font-medium text-blue-text"><Avatar name={name[lead.owner_id] ?? '?'} size={22} />{name[lead.owner_id] ?? 'Someone'}</PersonLink> : <Pill tone="amber">Unassigned</Pill>}
-              {boss && <button onClick={() => setOpen('assign')} className="text-sm font-semibold text-blue-text underline-offset-2 hover:underline">Reassign</button>}
+              {boss && <button onClick={() => setOpen('assign')} className="text-sm font-semibold text-blue-text underline-offset-2 hover:underline">{lead.owner_id ? 'Change' : 'Assign'}</button>}
               {lead.lost_reason && <span className="text-sm text-muted">Reason: {lead.lost_reason}</span>}
             </div>
           </div>
@@ -143,7 +143,8 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
       {open === 'stage' && <StageSheet lead={lead} onClose={() => { setOpen(null); router.refresh() }} />}
       {open === 'task' && <AddTask people={directory} leadId={lead.id} leadName={lead.full_name} meId={me.id} meRole={me.role} adminName={directory.find((p) => p.role === 'admin')?.full_name.split(' ')[0]} onClose={() => setOpen(null)} />}
       {open === 'assign' && (
-        <Sheet title="Reassign lead" onClose={() => setOpen(null)}>
+        <Sheet title={lead.owner_id ? 'Change who has this lead' : 'Assign lead'} onClose={() => setOpen(null)}>
+          {lead.owner_id && me.role === 'admin' && <button disabled={busy} onClick={() => start(async () => { const r = await assignLeads([lead.id], null); toast(r); setOpen(null); router.refresh() })} className={button('danger', 'sm') + ' mb-3 w-full'}>Unassign from {name[lead.owner_id] ?? 'this person'}</button>}
           <ul className="divide-y divide-line">{team.filter((p) => p.id !== lead.owner_id).map((p) => <li key={p.id}><button disabled={busy} onClick={() => start(async () => { const r = await assignLeads([lead.id], p.id); toast(r); setOpen(null); router.refresh() })} className="flex min-h-14 w-full items-center gap-3 text-left font-medium"><Avatar name={p.full_name} size={34} />{p.full_name}</button></li>)}</ul>
         </Sheet>
       )}

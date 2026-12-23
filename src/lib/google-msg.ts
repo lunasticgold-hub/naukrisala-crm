@@ -1,0 +1,2 @@
+/** What the CRM says after coming back from Google's sign-in page. */
+export const MSG: Record<string, string> = { no_calendar: 'The calendar boxes were not ticked on Google’s page. Connect again and tick both.', connected: 'Google connected.', cancelled: 'Google sign-in was cancelled.', expired: 'That sign-in took too long. Try again.', failed: 'Google sign-in failed. Try again.', setup: 'Google sign-in is not set up for this CRM yet (Settings → Note taker shows the steps).' }
