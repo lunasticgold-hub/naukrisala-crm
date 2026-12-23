@@ -2,9 +2,22 @@
 import http from 'node:http'
 const last = { calls: [], fail: 0, limit: 0 }
 http.createServer((req, res) => {
-  let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
+  const raw = []; req.on('data', (d) => raw.push(d)); req.on('end', () => {
+    const buf = Buffer.concat(raw), b = buf.toString()
+    if (req.url === '/_hear') { last.hear = JSON.parse(b); return res.end('ok') }        // what the speech model answers next
+    if (req.url === '/_full') { last.full = JSON.parse(b); return res.end('ok') }        // models whose free limit is used up
+    if (req.url.includes('/audio/transcriptions')) {
+      const field = (n) => b.match(new RegExp(`name="${n.replace(/[[\\]]/g, '\\$&')}"\r\n\r\n([^\r]*)`))?.[1]
+      const model = field('model'); (last.audio ??= []).push({ model, bytes: buf.length, format: field('response_format'), prompt: field('prompt'), name: b.match(/filename="([^"]+)"/)?.[1], magic: buf.subarray(buf.indexOf('\r\n\r\n') + 4).subarray(0, 4).toString('hex') })
+      if (req.headers.authorization !== 'Bearer local-test-key') { res.writeHead(401); return res.end('{}') }
+      if (last.full?.includes(model)) { res.writeHead(429, { 'retry-after': '900' }); return res.end('{"error":{"message":"limit"}}') }
+      if (last.hear?.status) { res.writeHead(last.hear.status); return res.end('{}') }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify(last.hear ?? { text: '', segments: [{ start: 1, end: 4, text: ' Batch 9 will start on 14 January.', avg_logprob: -0.2, no_speech_prob: 0.01 }, { start: 5, end: 9, text: ' Tanisha will call the demo list by Friday, number 98765 43210.', avg_logprob: -0.9, no_speech_prob: 0.02 }, { start: 10, end: 12, text: ' Thank you.', avg_logprob: -1.4, no_speech_prob: 0.9 }] }))
+    }
     if (req.url === '/_last') return res.end(JSON.stringify(last))
     if (req.url === '/_fail') { last.fail = Number(b); return res.end('ok') }
+    if (req.url === '/_broken') { last.broken = Number(b); return res.end('ok') }
     if (req.url === '/_limit') { last.limit = Number(b); return res.end('ok') }
     const p = JSON.parse(b || '{}')
     const key = req.headers['x-api-key'] ?? (req.headers.authorization ?? '').replace('Bearer ', '')
@@ -14,6 +27,13 @@ http.createServer((req, res) => {
     const usage = { input_tokens: 1200, output_tokens: 1, cache_read_input_tokens: 3000, cache_creation_input_tokens: 0 }
     const groq = req.url.includes('chat/completions')
     if (groq && last.limit > 0) { last.limit--; res.writeHead(429, { 'content-type': 'application/json' }); return res.end('{"error":{"message":"Rate limit reached"}}') }
+    if (groq && last.full?.includes(p.model)) { res.writeHead(429, { 'content-type': 'application/json', 'retry-after': '40' }); return res.end('{"error":{"message":"limit"}}') }
+    if (groq && p.response_format?.type === 'json_object') {
+      const u = p.messages.at(-1).content, line = (re) => u.split('\n').find((l) => re.test(l))?.replace(/^\[[^\]]*\] [^:]*: /, '') ?? ''
+      const note = { summary: ['The team fixed the batch date.', 'The demo list needs calls.'], decisions: ['Batch 9 starts on 14 January'], discussion: ['Demo list'], open_questions: ['Who owns the fee sheet?'],
+        action_items: [{ task: 'Call the demo list', owner: 'Tanisha', deadline: '2026-12-25', quote: line(/demo list/i) }, { task: 'Share the fee sheet', owner: 'Zoya', deadline: 'soon', quote: line(/batch 9/i) }, { task: 'Invented work', owner: 'Tanisha', deadline: '2027-01-02', quote: 'this was never said by anyone' }] }
+      res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: last.broken-- > 0 ? '{"summary": ' : JSON.stringify(note) } }] }))
+    }
     if (groq && !p.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"choices":[{"message":{"content":"OK"}}]}') }
     if (!p.stream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', model: p.model, content: [{ type: 'text', text: 'OK' }], stop_reason: 'end_turn', usage })) }
     const sys = groq ? p.messages[0].content : p.system.map((x) => x.text).join(''), q = String(p.messages.at(-1).content).split('</crm_context>').pop().toLowerCase()

@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronRight, ClipboardList, Clock, Globe, MessageCircle, Network, PhoneCall, Server, Sparkles, Trash2, UserCog, Video } from 'lucide-react'
+import { CalendarClock, ChevronRight, ClipboardList, Clock, Globe, MessageCircle, Network, PhoneCall, Sparkles, Trash2, UserCog, Video } from 'lucide-react'
 import Link from 'next/link'
 import { ThemeButton } from '@/components/shell'
 import { button, PageHead } from '@/components/ui'
@@ -11,10 +11,9 @@ const ADMIN = [
   { href: '/settings/organisation', label: 'Organisation', text: 'Departments, job titles, second managers and dotted lines, planned roles, department numbers, progress rules.', icon: Network },
   { href: '/settings/schedule', label: 'Call booking', text: 'When the team can book a call with you, buffer, limits, approval, blocked time.', icon: CalendarClock },
   { href: '/settings/calling', label: 'Calling setup', text: 'Auto-assign, WhatsApp messages, caller script.', icon: PhoneCall },
-  { href: '/settings/server', label: 'Free server', text: 'Health of the free server for WhatsApp, transcription and AI notes. ₹0 a month.', icon: Server },
   { href: '/settings/whatsapp', label: 'WhatsApp', text: 'Connect WhatsApp alerts, choose what is sent, delivery log.', icon: MessageCircle },
   { href: '/settings/website-leads', label: 'Website leads', text: 'Connect the website form and Google Sheet so leads arrive by themselves.', icon: Globe },
-  { href: '/settings/note-taker', label: 'Note taker', text: 'NaukriSala Notes: auto-join, pause, removed series, email settings.', icon: Video },
+  { href: '/settings/note-taker', label: 'Note taker', text: 'Meeting recordings, free AI notes, deletion, Google Calendar.', icon: Video },
   { href: '/settings/working-hours', label: 'Working hours', text: 'Used for the first-call time limit on new leads.', icon: Clock },
   { href: '/settings/audit', label: 'Audit log', text: 'Who changed what, and when.', icon: ClipboardList },
   { href: '/settings/brain-ai', label: 'Brain AI', text: 'AI connection, model, limits, usage, chat log.', icon: Sparkles },

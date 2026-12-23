@@ -1,12 +1,12 @@
 'use client'
 
-import { CalendarDays, Plus, Search, Users, Video } from 'lucide-react'
+import { CalendarDays, Plus, Search, Video } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { istToIso, shortWhen } from '@/lib/leads'
 import { createMeeting } from '@/lib/meeting-actions'
-import { addCalendarMeeting, startJitsiMeeting } from '@/lib/free-actions'
+import { addCalendarMeeting } from '@/lib/free-actions'
 import type { CalEvent } from '@/lib/google'
 import { BOT, PLATFORM, type Attendee, type Meeting, type NoteTaker, type Notes } from '@/lib/meetings'
 import { Sheet, useToast } from './client'
@@ -15,8 +15,8 @@ import { Avatar, button, Empty, inputClass } from './ui'
 
 type Person = { id: string; full_name: string; role: string }
 
-export function MeetingsList({ meetings, attendees, notes, counts, settings, people, me, calendar, jitsi, serverOnline }: { meetings: Meeting[]; attendees: Attendee[]; notes: Pick<Notes, 'meeting_id' | 'summary' | 'transcript'>[]; counts: Record<string, { proposed: number; approved: number }>; settings: NoteTaker; people: Person[]; me: { id: string; role: string }; calendar: { ok: boolean; message?: string; events: CalEvent[] } | null; jitsi: boolean; serverOnline: boolean }) {
-  const router = useRouter(); const toast = useToast(); const [calBusy, goCal] = useTransition(); const [team, setTeam] = useState(false)
+export function MeetingsList({ meetings, attendees, notes, counts, settings, people, me, calendar, aiReady }: { meetings: Meeting[]; attendees: Attendee[]; notes: Pick<Notes, 'meeting_id' | 'summary' | 'transcript'>[]; counts: Record<string, { proposed: number; approved: number }>; settings: NoteTaker; people: Person[]; me: { id: string; role: string }; calendar: { ok: boolean; message?: string; events: CalEvent[] } | null; aiReady: boolean }) {
+  const router = useRouter(); const toast = useToast(); const [calBusy, goCal] = useTransition()
   const [tab, setTab] = useState<'up' | 'past'>('up'); const [q, setQ] = useState(''); const [adding, setAdding] = useState(false); const [removing, setRemoving] = useState<Meeting | null>(null)
   const note = Object.fromEntries(notes.map((n) => [n.meeting_id, n]))
   const now = Date.now()
@@ -32,11 +32,10 @@ export function MeetingsList({ meetings, attendees, notes, counts, settings, peo
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-[22px] font-bold tracking-tight sm:text-2xl">Meetings</h1>
-        {jitsi && <button onClick={() => setTeam(true)} className={button('primary', 'sm')}><Users size={18} /> Start team meeting</button>}
-        <button onClick={() => setAdding(true)} className={button(jitsi ? 'secondary' : 'primary', 'sm')}><Plus size={18} /> Add meeting</button>
+        <button onClick={() => setAdding(true)} className={button('primary', 'sm')}><Plus size={18} /> Add meeting</button>
       </div>
-      {!serverOnline && <NotConnected admin={me.role === 'admin'} />}
-      <p className="mb-4 text-sm text-muted">Team meetings on your own Jitsi room are recorded from the CRM for free. For Google Meet, Zoom or Teams, tap Record on the meeting page or upload the recording or transcript; no bot joins those calls. Instant meetings that are not in your calendar: add them here with the link.</p>
+      {!aiReady && <NotConnected admin={me.role === 'admin'} />}
+      <p className="mb-4 text-sm text-muted">Hold the meeting on Google Meet or in person, add it here, and tap Record on its page. You can also upload a recording or transcript later. Notes and proposed tasks are made for free; no bot joins the call.</p>
       {calendar && (
         <section className="mb-5">
           <h2 className="mb-2 flex items-center gap-2 font-semibold"><CalendarDays size={18} aria-hidden /> From your Google Calendar (next 7 days)</h2>
@@ -75,7 +74,6 @@ export function MeetingsList({ meetings, attendees, notes, counts, settings, peo
         })}</ul>
       )}
       {adding && <AddMeeting people={people} me={me} onClose={() => setAdding(false)} />}
-      {team && <TeamMeeting people={people} me={me} onClose={() => setTeam(false)} />}
       {removing && <RemoveSheet m={removing} admin={me.role === 'admin'} onClose={() => setRemoving(null)} />}
     </>
   )
@@ -109,22 +107,3 @@ function AddMeeting({ people, me, onClose }: { people: Person[]; me: { id: strin
   )
 }
 
-function TeamMeeting({ people, me, onClose }: { people: Person[]; me: { id: string }; onClose: () => void }) {
-  const router = useRouter(); const toast = useToast(); const [busy, go] = useTransition(); const [who, setWho] = useState<string[]>([]); const [title, setTitle] = useState('Daily team meeting'); const [link, setLink] = useState('')
-  return (
-    <Sheet title="Start team meeting" onClose={onClose}>
-      {link ? <>
-        <p className="mb-2 font-semibold">Room ready. Share this link:</p>
-        <code className="mb-3 block break-all rounded-lg bg-tint p-3 text-sm">{link}</code>
-        <div className="grid grid-cols-2 gap-2"><a href={link} target="_blank" rel="noreferrer" className={button()}>Join now</a><a href={`https://wa.me/?text=${encodeURIComponent(`Join the NaukriSala team meeting: ${link}`)}`} target="_blank" rel="noreferrer" className={button('secondary')}>Share on WhatsApp</a></div>
-        <p className="mt-3 text-sm text-muted">On the meeting page, tap <b>Record</b> and choose “Online meeting sound” to make notes.</p>
-      </> : <>
-        <label className="mb-1 block text-sm font-medium" htmlFor="tm-t">Meeting name</label><input id="tm-t" value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass + ' mb-3'} />
-        <p className="mb-1.5 text-sm font-medium">Who is joining</p>
-        <div className="mb-4 flex flex-wrap gap-2">{people.filter((p) => p.id !== me.id).map((p) => <button type="button" key={p.id} onClick={() => setWho(who.includes(p.id) ? who.filter((x) => x !== p.id) : [...who, p.id])} aria-pressed={who.includes(p.id)} className={`min-h-11 rounded-full border px-3 text-sm font-medium ${who.includes(p.id) ? 'border-blue bg-tint text-blue-text' : 'border-line'}`}>{p.full_name}</button>)}</div>
-        <button disabled={busy} onClick={() => go(async () => { const r = await startJitsiMeeting(title, who); if (r?.ok && r.id) { setLink(String(r.data)); router.prefetch(`/meetings/${r.id}`); router.refresh() } else toast(r) })} className={button() + ' w-full'}>{busy ? 'Creating…' : 'Create room'}</button>
-        <p className="mt-2 text-xs text-muted">Free Jitsi room on your own server. Everyone joins from a browser or the Jitsi Meet app.</p>
-      </>}
-    </Sheet>
-  )
-}

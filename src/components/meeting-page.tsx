@@ -13,7 +13,7 @@ import { Sheet, useToast } from './client'
 import { AddTask } from './lead-forms'
 import { BotChip, NotConnected, RemoveSheet } from './meeting-bits'
 import { JobStatus, RecordSheet, UploadSheet } from './meeting-capture'
-import { playUrl, sendNotesGmail } from '@/lib/free-actions'
+import { playUrls, sendNotesGmail } from '@/lib/free-actions'
 import { TaskState } from './tasks-view'
 import { Avatar, button, Empty, inputClass } from './ui'
 
@@ -22,9 +22,9 @@ type Me = { id: string; role: string; name: string; email: string }
 type Email = { id: number; sent_by_name: string | null; subject: string; recipients: string[]; content: Record<string, unknown>; method: string; status: string; error: string | null; created_at: string }
 const TABS = ['Summary', 'Tasks', 'Transcript', 'Recording'] as const
 
-export function MeetingPage({ m, attendees, notes, tasks, emails, settings, people, lead, me, site, jobs, google, serverOnline }: { m: Meeting; attendees: Attendee[]; notes: Notes | null; tasks: Task[]; emails: Email[]; settings: NoteTaker; people: Person[]; lead: { id: string; full_name: string } | null; me: Me; site: string; jobs: Parameters<typeof JobStatus>[0]['initial']; google: boolean; serverOnline: boolean }) {
+export function MeetingPage({ m, attendees, notes, tasks, emails, settings, people, lead, me, site, jobs, google, aiReady }: { m: Meeting; attendees: Attendee[]; notes: Notes | null; tasks: Task[]; emails: Email[]; settings: NoteTaker; people: Person[]; lead: { id: string; full_name: string } | null; me: Me; site: string; jobs: Parameters<typeof JobStatus>[0]['initial']; google: boolean; aiReady: boolean }) {
   const router = useRouter(); const toast = useToast(); const [busy, go] = useTransition()
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Summary'); const [sheet, setSheet] = useState<'' | 'remove' | 'send' | 'edit' | 'task' | 'record' | 'upload'>(''); const [audio, setAudio] = useState('')
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Summary'); const [sheet, setSheet] = useState<'' | 'remove' | 'send' | 'edit' | 'task' | 'record' | 'upload'>(''); const [audio, setAudio] = useState<string[]>([]); const [playing, setPlaying] = useState(0)
   const admin = me.role === 'admin'; const organiser = m.organiser_id === me.id
   const canEdit = admin || (me.role === 'manager' && organiser)
   const canRemove = admin || (me.role === 'manager' && organiser && settings.manager_remove)
@@ -50,9 +50,9 @@ export function MeetingPage({ m, attendees, notes, tasks, emails, settings, peop
         <div className="mt-3 flex flex-wrap items-center gap-1.5">{attendees.map((a) => <span key={a.id} className="inline-flex items-center gap-1.5 rounded-full border border-line py-0.5 pl-0.5 pr-2.5 text-sm">{<Avatar name={a.display_name} size={24} />}{a.user_id && (me.role !== 'caller' || a.user_id === me.id) ? <Link href={`/team/${a.user_id}`} className="hover:underline">{a.display_name}</Link> : a.display_name}{a.is_external && <span className="text-xs text-muted">(guest)</span>}</span>)}
           {lead && <Link href={`/leads/${lead.id}`} className="rounded-full bg-tint px-2.5 py-1 text-sm font-semibold text-blue-text">Lead: {lead.full_name.replace('[Sample] ', '')}</Link>}</div>
       </header>
-      {!serverOnline && m.bot_status === 'not_connected' && <NotConnected admin={admin} />}
+      {!aiReady && <NotConnected admin={admin} />}
       {['google_meet', 'zoom', 'teams', 'other'].includes(m.platform) && canRecord && <p className="mb-4 rounded-lg bg-tint p-3 text-sm">For {PLATFORM[m.platform]}, no bot joins the call. <b>Tap Record</b> when it starts (on a laptop you can record the meeting tab’s sound), or <b>upload</b> the recording or transcript after. Notes and tasks are created automatically.</p>}
-      <JobStatus meeting={m.id} initial={jobs} />
+      <JobStatus meeting={m.id} initial={jobs} canRecord={canRecord} />
 
       <div className="fixed inset-x-0 bottom-16 z-20 flex gap-2 overflow-x-auto border-t border-line bg-surface p-3 sm:static sm:mb-4 sm:flex-wrap sm:border-0 sm:bg-transparent sm:p-0 print:hidden">
         {canRemove && upcoming && (['will_join', 'joining', 'waiting_admit', 'recording'].includes(m.bot_status)
@@ -90,9 +90,12 @@ export function MeetingPage({ m, attendees, notes, tasks, emails, settings, peop
         <section className={`${tab === 'Transcript' ? '' : 'max-lg:hidden'} lg:col-span-2`}><Transcript m={m} segs={n.transcript} canEdit={canEdit} /></section>
         <section className={`${tab === 'Recording' ? '' : 'max-lg:hidden'} lg:col-span-2 print:hidden`}>
           <h2 className="mb-2 text-lg font-semibold">Recording</h2>
-          {m.recording_url ? (audio ? <audio controls autoPlay src={audio} className="w-full" /> : <button onClick={() => go(async () => { const u = await playUrl(m.id); if (u) setAudio(u); else toast({ ok: false, message: 'Recording not available (free server offline or file deleted).' }) })} className={button('secondary', 'sm')}><Play size={16} /> Play recording</button>)
+          {m.recording_url ? (audio.length ? <div>
+              <audio key={playing} controls autoPlay src={audio[playing]} onEnded={() => setPlaying((i) => (i + 1 < audio.length ? i + 1 : i))} className="w-full" />
+              {audio.length > 1 && <div className="mt-2 flex flex-wrap gap-1.5">{audio.map((_, i) => <button key={i} onClick={() => setPlaying(i)} aria-pressed={playing === i} className={`min-h-10 rounded-lg border px-3 text-sm ${playing === i ? 'border-blue bg-tint font-semibold' : 'border-line'}`}>{stamp(i * 600)}</button>)}</div>}</div>
+            : <button disabled={busy} onClick={() => go(async () => { const u = await playUrls(m.id); if (u.length) { setPlaying(0); setAudio(u) } else toast({ ok: false, message: 'The recording is not available any more.' }) })} className={button('secondary', 'sm')}><Play size={16} /> Play recording</button>)
             : <p className="card p-4 text-sm text-muted">{m.discarded_at ? 'The recording was deleted. Only a note in the deletion log remains.' : 'No recording stored for this meeting.'}</p>}
-          <p className="mt-2 text-xs text-muted">Recordings are deleted automatically after {settings.retention_days ?? 180} days.</p>
+          <p className="mt-2 text-xs text-muted">Recordings are deleted automatically after {settings.retention_days ?? 180} days, or sooner (oldest first) if the free storage fills up.</p>
           {admin && m.recording_url && <button disabled={busy} onClick={() => { if (confirm('Delete the recording? Notes and transcript stay.')) run(() => deleteMeeting(m.id, 'recording')) }} className={button('ghost', 'sm') + ' mt-2 text-bad'}><Trash2 size={16} /> Delete recording</button>}
         </section>
       </div>
@@ -115,7 +118,7 @@ export function MeetingPage({ m, attendees, notes, tasks, emails, settings, peop
 }
 
 function SummaryBlock({ n, processing }: { n: Notes; processing: boolean }) {
-  if (processing && !n.summary) return <div className="card p-5"><p className="font-semibold">Transcribing… usually 2–5 minutes</p><div className="mt-3 h-2 overflow-hidden rounded-full bg-line"><div className="h-full w-1/3 animate-pulse rounded-full bg-blue" /></div></div>
+  if (processing && !n.summary) return <div className="card p-5"><p className="font-semibold">Making the notes…</p><div className="mt-3 h-2 overflow-hidden rounded-full bg-line"><div className="h-full w-1/3 animate-pulse rounded-full bg-blue" /></div></div>
   if (!n.summary && !n.decisions.length && !n.discussion.length) return <Empty icon={<Pencil size={24} />} title="No notes yet" text="Notes appear here after the meeting. You can also add them by hand." />
   const list = (title: string, xs: string[]) => xs.length > 0 && <div className="mt-4"><h3 className="mb-1 font-semibold">{title}</h3><ul className="list-disc space-y-1 pl-5">{xs.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
   return (
@@ -137,10 +140,10 @@ function Transcript({ m, segs, canEdit }: { m: Meeting; segs: Seg[]; canEdit: bo
       <h2 className="mb-2 text-lg font-semibold">Transcript</h2>
       {!segs.length ? <p className="card p-4 text-sm text-muted">No transcript yet.{canEdit && ' Use Add notes to paste one (from Google Meet, Zoom or any recorder).'}</p> : <>
         <label className="relative mb-2 block"><Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the transcript" aria-label="Search the transcript" className={inputClass + ' pl-10'} /></label>
-        {canEdit && <div className="mb-3 flex flex-wrap items-center gap-2 text-sm"><span className="text-muted">Rename speaker:</span>{speakers.map((s) => <button key={s} onClick={() => { setRen(s); setTo(s) }} className="min-h-9 rounded-full border border-line px-3">{s}</button>)}</div>}
+        {speakers.length === 1 && speakers[0] === 'Speaker' ? <p className="mb-3 text-sm text-muted">Written by free speech recognition: it can mishear words, and it does not show who spoke.</p> : canEdit && <div className="mb-3 flex flex-wrap items-center gap-2 text-sm"><span className="text-muted">Rename speaker:</span>{speakers.map((s) => <button key={s} onClick={() => { setRen(s); setTo(s) }} className="min-h-9 rounded-full border border-line px-3">{s}</button>)}</div>}
         <ol className="card divide-y divide-line">{shown.map((s, i) => (
           <li key={i} className="flex gap-3 p-3"><span className="w-12 shrink-0 pt-0.5 text-xs tabular-nums text-muted">{stamp(s.start)}</span>
-            <p className="min-w-0 break-words"><b>{s.speaker}</b>{s.edited && <span className="ml-1 text-xs text-muted">(edited)</span>}<br />{s.confidence != null && s.confidence < 0.6 ? <span className="underline decoration-amber-500 decoration-dotted underline-offset-4" title="Low confidence">{s.text}</span> : s.text}</p></li>))}</ol>
+            <p className="min-w-0 break-words">{s.speaker !== 'Speaker' && <b>{s.speaker}</b>}{s.edited && <span className="ml-1 text-xs text-muted">(edited)</span>}{(s.speaker !== 'Speaker' || s.edited) && <br />}{s.confidence != null && s.confidence < 0.6 ? <span className="underline decoration-amber-500 decoration-dotted underline-offset-4" title="Low confidence">{s.text}</span> : s.text}</p></li>))}</ol>
       </>}
       {ren && <Sheet title={`Rename “${ren}”`} onClose={() => setRen(null)}>
         <p className="mb-2 text-sm text-muted">Fixes the name on every line of this transcript.</p>

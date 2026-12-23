@@ -178,7 +178,7 @@ check('Visitor still cannot read leads', ((await anon.from('leads').select('id')
 
 console.log('\nMeetings + note taker')
 { const v = (await svc.from('app_settings').select('value').eq('key', 'note_taker').single()).data.value; await svc.from('app_settings').update({ value: { ...v, provider_connected: true } }).eq('key', 'note_taker') }
-await svc.from('worker_state').upsert({ id: 1, heartbeat_at: new Date().toISOString() })     // the free server has checked in
+await admin.rpc('ai_connect', { p_secret: 'x'.repeat(64) })     // the free AI is connected
 r = await m1.rpc('meeting_create', { p: { title: 'Team daily', link: 'https://meet.google.com/abc-defg-hij', attendees: [C1], series_key: 'daily-8pm', emails: ['guest@example.com'] } }); const MT = r.data
 check('Manager adds a meeting with the note taker', !r.error, r)
 check('Attendee caller can open it', (await c1.from('meetings').select('id').eq('id', MT)).data?.length === 1)

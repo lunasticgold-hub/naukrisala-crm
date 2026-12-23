@@ -65,7 +65,7 @@ The CRM is now the whole team's workspace, not only the calling team's.
 - **Visibility** (enforced in the database): everyone sees the people directory, org chart, progress summaries, department boards, Brain, and the titles/status of teammates' tasks. Lead phone numbers stay with Calling, Managers and Admin. Finance/HR tasks marked private show only to the assignee, the person who gave it and Admin (plus HR for HR tasks); counts still add up. Manager feedback is private to the person, their managers and Admin.
 - **Tasks**: comments with @mentions, links and files (Supabase Storage, 10 MB each), progress %, blocked with reason (managers + Admin are alerted after 24 hours), a Brain page per task, and a team board (drag on laptops). Admin tasks go live at once; others wait in the Review Queue, as before.
 - **Progress**: People → Progress shows red/amber/green per person with the formula on screen, filters by department and reporting line, CSV export. Thresholds are in Settings → Organisation. A summary goes to Admin every Monday at 9 AM.
-- **Brain**: SOPs, scripts, FAQs, decisions and meeting notes by department; instant search; **Ask Brain** answers with the free server's local AI only from Brain pages, with links to the sources. Without the free server it shows search results, clearly labelled. Members suggest edits; department leads, Managers and Admin publish. Every save is a version you can compare and restore. 8 starter pages were added as drafts for Admin to check and publish.
+- **Brain**: SOPs, scripts, FAQs, decisions and meeting notes by department; instant search; **Ask Brain** answers with a free AI (Groq) only from Brain pages, with links to the sources. Without it, it shows search results, clearly labelled. Members suggest edits; department leads, Managers and Admin publish. Every save is a version you can compare and restore. 8 starter pages were added as drafts for Admin to check and publish.
 - **Schedule a call with Abhigyan**: Mon–Sat 3:00–5:30 PM and 9:00–11:30 PM by default (Settings → Call booking). Busy times on Abhigyan's Google Calendar are hidden and a Google Meet link is created once Google is connected (connect again once to grant the new "create events" permission); otherwise a Jitsi link is used. Reminders 1 hour and 10 minutes before, in-app and on WhatsApp.
 
 ## Delete, roles, call comments, Brain AI (v3)
@@ -80,30 +80,17 @@ The CRM is now the whole team's workspace, not only the calling team's.
 ## Zero-cost architecture
 
 ```
- Phone / laptop (CRM web app, installable, offline queue)
+ Phone / laptop (CRM web app, installable, offline queue; records and cuts meeting audio)
         │
         ▼
- Vercel free ── CRM pages + server actions ──────────────► Google APIs (free quotas)
-        │                                                    Calendar read, Gmail send
-        ▼                                                    (Admin's own account, on his click)
- Supabase free ── database, logins, row-level security,
-        │          queues: WhatsApp messages, transcription jobs,
-        │          schedules (pg_cron): reminders, digests, retention, health
-        ▲
-        │ worker_* functions + worker key (no service key)
-        │
- Free always-on server (Oracle Cloud Always Free ARM VM, or any always-on PC)
-   ├─ Caddy ─ free HTTPS on <ip>.sslip.io
-   ├─ worker (Node) ─ Baileys WhatsApp (linked device, QR / pairing code)
-   │                 recordings in (Opus 32 kbps), retention deletion, backups
-   ├─ faster-whisper ─ speech to text (English / Hindi / Hinglish)
-   ├─ pyannote (optional) ─ who spoke when
-   ├─ Ollama ─ local AI: summary, decisions, action items (strict JSON)
-   └─ Jitsi Meet ─ free team meeting rooms
+ Vercel free ── CRM pages + server actions ──► Google APIs (Calendar, Gmail on his click)
+        │                                  └──► Groq free plan (Brain answers, speech to text, meeting notes)
+        ▼
+ Supabase free ── database, logins, row-level security, private files,
+                  schedules (pg_cron): reminders, digests, retention, wakes the note taker
 ```
 
-The CRM never waits for the free server. If it is down: in-app notifications still arrive, WhatsApp messages wait in the queue
-(and can be sent by hand with one tap), recordings can be uploaded later. You get an alert after 15 minutes offline.
+Nothing needs a server of our own. If the free AI is down or a limit is full, recordings wait and continue by themselves.
 
 ### What costs what
 
@@ -111,54 +98,26 @@ The CRM never waits for the free server. If it is down: in-app notifications sti
 |---|---|---|---|
 | Vercel | Hobby | ₹0 | Personal/non-commercial use per Vercel terms; 100 GB transfer |
 | Supabase | Free | ₹0 | 500 MB database, 1 GB storage; the project pauses after 7 days with no use |
-| Oracle Cloud VM | Always Free (Ampere A1, 4 cores, 24 GB RAM, 200 GB disk) | ₹0 | Card needed to sign up (not charged); ARM shape may be "out of capacity" in a region: retry or use a home PC |
+| Groq (speech to text, notes, Brain) | Free plan, no card | ₹0 | 30 min of sound an hour and 2 hours a day per speech model; 100 requests a day per text model |
 | Google Calendar + Gmail API | Free quota | ₹0 | Gmail sends about 500 emails/day from a normal account |
-| WhatsApp (linked device) | Your own number | ₹0 | Low volume, internal only; risk of restriction if misused |
-| Whisper, Ollama, Jitsi, Baileys, pyannote | Open source | ₹0 | Speed depends on the free server |
+| WhatsApp alerts to staff | Sent by hand, one tap | ₹0 | Automatic alerts need the official API |
 
-**Total: ₹0 a month.** Nothing switches to a paid service by itself. The optional "online AI fallback" is off by default and,
-if turned on, may only point at a free-tier API you choose.
+**Total: ₹0 a month.** Nothing switches to a paid service by itself.
 
 ### Honest trade-offs
-- Transcription on the free ARM server: a 1-hour meeting usually takes **30–60 minutes** (model `large-v3-turbo`). `medium`/`small` are faster and less accurate in Hindi.
-- Local AI notes (qwen2.5 7B) are good, not perfect. Every task quotes the exact transcript line; unsure owner or deadline = "Needs Admin confirmation"; nothing goes live without your approval.
-- No bot joins Google Meet, Zoom or Teams (their rules forbid unofficial bots). For those: **Record** in the CRM (laptop can capture the meeting tab's sound) or **upload** the recording/transcript.
-- Team meetings use your own Jitsi rooms. Jibri (server-side recording) needs an x86 VM, so on the free ARM server the CRM records from the browser instead; speaker names come from pyannote (if enabled) or one-tap renaming, not per-person tracks.
-- Linked-device WhatsApp can get a number restricted if it sends a lot or sends marketing. Use a separate number, keep it internal.
+- Meeting sound and transcripts go to Groq, an outside company. Tell everyone before recording.
+- Free speech recognition mishears words, more so in Hindi/Hinglish, and does not show who spoke. Every task quotes the exact line; an unclear owner or deadline is marked "Needs Admin confirmation"; nothing goes live without approval.
+- No bot joins Google Meet, Zoom or Teams. **Record** in the CRM (a laptop can capture the meeting tab's sound) or **upload** the recording/transcript.
 
-## Free server setup
+## Meetings, recording, notes (Groq, no server)
 
-About 30 minutes, once.
-
-1. **CRM → Settings → Free server → Make server key.** Copy it (shown once). Keep it out of chat and WhatsApp.
-2. **Create the free VM:** sign up at cloud.oracle.com (Always Free). Compute → Create instance → Ubuntu 22.04 → shape **VM.Standard.A1.Flex, 4 OCPU, 24 GB** → add your SSH key → Create.
-   Then Networking → your VCN → Security list → add ingress rules: TCP 80, TCP 443, UDP 10000 from 0.0.0.0/0.
-3. **On the VM** (SSH in):
-   ```
-   git clone https://github.com/lunasticgold-hub/naukrisala-crm && cd naukrisala-crm/worker/deploy
-   bash setup.sh
-   ```
-   It asks for the publishable key (from Vercel settings, starts `sb_publishable_`) and the server key, makes a free HTTPS name
-   (`worker.<your-ip>.sslip.io`, `meet.<your-ip>.sslip.io`), starts Jitsi, the worker, Ollama and Caddy, and downloads the AI model (~4.7 GB).
-4. In the CRM, **Settings → Free server** shows **Online** within a minute.
-5. **Optional speaker names:** make a free account at huggingface.co, accept the terms of `pyannote/speaker-diarization-3.1`,
-   create a read token, put it in `worker/deploy/.env` as `HF_TOKEN=`, then `docker compose build --build-arg DIARIZE=1 && docker compose up -d`.
-
-Using a home PC instead: install Docker, then run the same `setup.sh` on Ubuntu/WSL. The PC must stay on, and ports 80/443 must reach it (or use the VM).
-
-### Connect WhatsApp (QR)
-CRM → Settings → WhatsApp → **Free: linked WhatsApp** → **Connect WhatsApp**. On the phone that will send alerts: WhatsApp → Settings →
-Linked devices → Link a device → scan. On a phone only, choose **Pairing code** and type the 8-letter code instead. It stays linked
-after restarts (session encrypted with `SESSION_SECRET`, also backed up encrypted to the database). **Disconnect** unlinks at once.
-Add each person's WhatsApp number in **Team → ⋮ → WhatsApp number**; people without a number get in-app alerts only.
-
-### Meetings, recording, transcription
-- **Team meeting:** Meetings → **Start team meeting** → share the Jitsi link → on the meeting page tap **Record** → "Online meeting sound".
-- **Google Meet / Zoom / Teams:** if Google is connected, your calendar meetings show under Meetings with **Record / Upload notes**. Record live, or upload the platform's recording (up to 1 GB) or transcript (`.vtt`, `.srt`, `.txt`).
-- The free server compresses audio to Opus 32 kbps mono (~14 MB/hour), transcribes it, writes notes, and puts proposed tasks in the **Review Queue**.
-- **Remove Note Taker** (this meeting / series / pause all) stops a running recording within about 5 seconds; keep the part so far or discard it.
-- **Send notes:** from your Gmail (after connecting Google), one email per person with only their own approved tasks, only when you tap Send. Or open in your mail app.
-- **Retention:** Settings → Note taker → delete recordings after N days (default 180, minimum 7). Deletions are listed in the deletion log.
+- The browser records in 10-minute parts (Opus, 32 kbps) and saves each part to the private bucket `recordings` while the meeting runs. Uploaded files are cut into the same parts inside the browser (`mediabunny`, MPL-2.0); video never leaves the device.
+- After **Stop**, the database wakes `/api/notes/run` once a minute while a job waits (one-time key, `app.notes_tick`). `src/lib/notes-run.ts` takes one small step at a time: each part → Groq Whisper, then the notes → a Groq chat model, then the result. Every step is saved. On "limit reached" it tries the next free model, then waits as long as Groq says.
+- The Groq key is only in Vercel (`GROQ_API_KEY`). The database knows only a hash of a value derived from it. After changing the key: Settings → Brain AI → Test key.
+- Every proposed task must quote the transcript and waits in the **Review Queue**. The transcript does not show who spoke.
+- Audio is deleted after N days (Settings → Note taker), or oldest first above 700 MB, by `app.recordings_sweep` and the edge function `recordings-clean`.
+- Free limits per speech model (Dec 2026): 30 minutes of sound an hour, 2 hours a day; 25 MB a file.
+- Tests: `node tests/notes.mts` (needs the local stack).
 
 ### Google connection (Calendar + Gmail, free)
 1. console.cloud.google.com → new project → enable **Gmail API** and **Google Calendar API**.
@@ -182,11 +141,5 @@ WhatsApp chats screen: **Paste chat** works now; the official connection (Coexis
 ### Create account
 The login page has **Create account** (switch: Settings → Team members → Anyone can create an account). A new person can log in but has no team profile, so every table and function stays closed until Admin adds them to a department. Tests: `node tests/signup.mjs`.
 
-### Backup and restore
-- **WhatsApp session:** saved encrypted on the server and in the database every day. Restore needs the same `SESSION_SECRET`: keep a copy of `worker/deploy/.env` somewhere safe (not in chat).
-- **Recordings and settings:** `bash worker/deploy/backup.sh` makes a dated archive; copy it off the server with `scp`. Restore: `docker compose down`, unpack into `worker/deploy`, `docker compose up -d`.
-- Notes, transcripts and tasks live in Supabase (part of its own backups).
-
-### Health and troubleshooting
-Settings → Free server shows WhatsApp, transcription queue, local AI, Jitsi, disk and last check-in. Logs: `cd worker/deploy && docker compose logs -f worker`.
-If the QR expires, tap Connect again. If a job fails three times, the meeting shows the error and you can upload again.
+### Backup and health
+Notes, transcripts and tasks live in Supabase (part of its own backups). If a meeting's notes fail, its page shows the reason and **Try again**.

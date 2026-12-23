@@ -13,24 +13,6 @@ function err(e: { code?: string; message: string; hint?: string }): R {
   return { ok: false, message: 'Could not save. Check your internet and try again.' }
 }
 
-export async function newWorkerKey(): Promise<R> {
-  await requireAdmin()
-  const { data, error } = await (await db()).rpc('admin_new_worker_token')
-  if (error) return err(error)
-  return { ok: true, message: 'Server key made. Paste it on the free server only. It is shown once.', data }
-}
-export async function waRequest(action: 'connect' | 'disconnect' | 'pair', phone?: string): Promise<R> {
-  await requireAdmin()
-  const { error } = await (await db()).rpc('wa_request', { p_action: action, p_phone: phone ?? null })
-  if (error) return err(error)
-  revalidatePath('/settings/whatsapp')
-  return { ok: true, message: action === 'disconnect' ? 'Disconnecting. The free server unlinks WhatsApp within 30 seconds.' : 'Asking the free server. The code appears here within 30 seconds.' }
-}
-export async function waState() {
-  await requireAdmin()
-  const { data } = await (await db()).from('worker_state').select('heartbeat_at, wa_status, wa_qr, wa_pairing_code, wa_number, wa_error, wa_desired, info').eq('id', 1).maybeSingle()
-  return data
-}
 export async function waMarkManual(id: number): Promise<R> {
   await requireAdmin()
   const { error } = await (await db()).rpc('wa_mark_manual', { p_id: id })
@@ -43,6 +25,28 @@ export async function startRecording(meeting: string, source: 'recorder' | 'uplo
   if (error) return err(error)
   return { ok: true, message: 'Ready.', data }
 }
+/** One saved part of a recording. The private link lets only the CRM server fetch it, and ends after 7 days. */
+export async function addPart(job: string, n: number, path: string, bytes: number, start: number, seconds: number): Promise<R & { discarded?: boolean }> {
+  await getMe()
+  const c = await db()
+  const { data: link } = await c.storage.from('recordings').createSignedUrl(path, 7 * 86400)
+  if (!link?.signedUrl) return { ok: false, message: 'Could not save the recording. Check the internet; it is still on this device.' }
+  const { data, error } = await c.rpc('meeting_part_add', { p_job: job, p_n: n, p_path: path, p_bytes: bytes, p_start: start, p_seconds: seconds, p_url: link.signedUrl })
+  if (error) return err(error)
+  return { ok: true, message: 'Saved.', discarded: Boolean((data as { discarded?: boolean } | null)?.discarded) }
+}
+export async function finishRecording(job: string, parts: number | null, partial: boolean): Promise<R> {
+  await getMe()
+  const { error } = await (await db()).rpc('meeting_job_ready', { p_job: job, p_parts: parts, p_partial: partial })
+  if (error) return err(error)
+  revalidatePath('/meetings', 'layout'); return { ok: true, message: 'The notes will appear here by themselves.' }
+}
+export async function retryNotes(job: string): Promise<R> {
+  await getMe()
+  const { error } = await (await db()).rpc('meeting_job_retry', { p_job: job })
+  if (error) return err(error)
+  return { ok: true, message: 'Trying again.' }
+}
 export async function cancelRecording(job: string): Promise<R> {
   await getMe()
   const { error } = await (await db()).rpc('meeting_job_cancel', { p_job: job })
@@ -54,23 +58,16 @@ export async function meetingLive(meeting: string) {
   const c = await db()
   const [{ data: m }, { data: jobs }] = await Promise.all([
     c.from('meetings').select('bot_status, status, discarded_at').eq('id', meeting).maybeSingle(),
-    c.from('meeting_jobs').select('id, status, stage, progress, error, created_at, duration_s, size_bytes, partial').eq('meeting_id', meeting).order('created_at', { ascending: false }).limit(5),
+    c.from('meeting_jobs').select('id, status, stage, progress, error, created_at, duration_s, partial, source, parts_n, part_at, next_run_at').eq('meeting_id', meeting).order('created_at', { ascending: false }).limit(5),
   ])
   return { meeting: m, jobs: jobs ?? [] }
 }
-export async function playUrl(meeting: string): Promise<string | null> {
+export async function playUrls(meeting: string): Promise<string[]> {
   await getMe()
-  const { data } = await (await db()).rpc('meeting_play_ticket', { p_meeting: meeting })
-  return (data as { url?: string } | null)?.url ?? null
-}
-export async function startJitsiMeeting(title: string, attendees: string[]): Promise<R & { id?: string }> {
-  await getMe()
-  const c = await db()
-  const { data: link } = await c.rpc('jitsi_room')
-  if (!link) return { ok: false, message: 'The free server with Jitsi is not set up yet. Ask the Admin, or use Google Meet and tap Record.' }
-  const { data, error } = await c.rpc('meeting_create', { p: { title: title.trim() || 'Team meeting', link, platform: 'jitsi', attendees } })
-  if (error) return err(error)
-  revalidatePath('/meetings'); return { ok: true, message: 'Meeting room ready.', id: data as string, data: link }
+  const c = await db(); const { data } = await c.rpc('meeting_recording_parts', { p_meeting: meeting })
+  const paths = (data ?? []) as string[]; if (!paths.length) return []
+  const { data: links } = await c.storage.from('recordings').createSignedUrls(paths, 3 * 3600)
+  return (links ?? []).flatMap((l) => (l.signedUrl ? [l.signedUrl] : []))
 }
 export async function calendarEvents(): Promise<{ ok: boolean; message?: string; events: CalEvent[] }> {
   await requireAdmin()

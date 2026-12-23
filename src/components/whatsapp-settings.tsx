@@ -5,8 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { saveUpdateSettings, waCheck, waRetry, waSave, waTest } from '@/lib/team-actions'
-import { waMarkManual, type waState } from '@/lib/free-actions'
-import { WaConnect } from './wa-connect'
+import { waMarkManual } from '@/lib/free-actions'
 import { shortWhen } from '@/lib/leads'
 import { showPhone } from '@/lib/format'
 import { useToast } from './client'
@@ -23,7 +22,7 @@ const EVENTS: [string, string][] = [
 ]
 const TONE: Record<string, string> = { sent: 'text-blue-text', delivered: 'text-ok', read: 'text-ok', failed: 'text-bad', retry: 'text-warn', queued: 'text-muted', sending: 'text-muted', skipped: 'text-muted' }
 
-export function WhatsAppSettings({ s, status, daily, log, myNumber, myId, project, wa }: { s: S; status: St; daily: { due: string; missing_after: string; notify_edits: boolean }; log: Msg[]; myNumber: string | null; myId: string; project: string; wa: Awaited<ReturnType<typeof waState>> }) {
+export function WhatsAppSettings({ s, status, daily, log, myNumber, myId, project }: { s: S; status: St; daily: { due: string; missing_after: string; notify_edits: boolean }; log: Msg[]; myNumber: string | null; myId: string; project: string }) {
   const router = useRouter(); const toast = useToast(); const [busy, go] = useTransition()
   const [v, setV] = useState(s); const [d, setD] = useState(daily); const [f, setF] = useState('all')
   const run = (fn: () => Promise<{ ok: boolean; message: string } | null>) => go(async () => { toast(await fn()); router.refresh() })
@@ -32,8 +31,8 @@ export function WhatsAppSettings({ s, status, daily, log, myNumber, myId, projec
   return (
     <div className="grid max-w-5xl items-start gap-5 lg:grid-cols-2 [&>*]:min-w-0">
       <section className="card p-5 lg:col-span-2">
-        <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-line/50 p-1">{([['self_hosted', 'Free: linked WhatsApp'], ['cloud_api', 'Official API (paid by Meta)']] as const).map(([k, l]) => <button key={k} onClick={() => { setV({ ...v, provider: k }); run(() => waSave({ provider: k })) }} aria-pressed={(v.provider ?? 'self_hosted') === k} className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${(v.provider ?? 'self_hosted') === k ? 'bg-surface shadow-card' : 'text-muted'}`}>{l}</button>)}</div>
-        {(v.provider ?? 'self_hosted') === 'self_hosted' ? <WaConnect initial={wa} /> : <p className="text-sm">Official API is selected. Set it up below. The free linked WhatsApp is not used.</p>}
+        <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-line/50 p-1">{([['self_hosted', 'Free: send by hand'], ['cloud_api', 'Official API (paid by Meta)']] as const).map(([k, l]) => <button key={k} onClick={() => { setV({ ...v, provider: k }); run(() => waSave({ provider: k })) }} aria-pressed={(v.provider ?? 'self_hosted') === k} className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${(v.provider ?? 'self_hosted') === k ? 'bg-surface shadow-card' : 'text-muted'}`}>{l}</button>)}</div>
+        {(v.provider ?? 'self_hosted') === 'self_hosted' ? <p className="text-sm"><b>Alerts always arrive in the CRM bell.</b> Nothing goes to WhatsApp by itself. To also tell someone on WhatsApp, tap <b>Send by hand</b> next to the message in the log below: WhatsApp opens with the text ready, and you tap Send.</p> : <p className="text-sm">Official API is selected. Set it up below. </p>}
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4"><span className="mr-auto text-sm">Test goes to your own number: {myNumber ? <b>{showPhone(myNumber)}</b> : <><b>not added yet</b> — <Link href={`/team/${myId}`} className="underline">add it on your profile</Link></>}.</span>
           <button disabled={busy || !status.connected} onClick={() => run(waTest)} className={button('primary', 'sm')}><Send size={16} /> Send test message</button></div>
         {failed > 0 && <p className="mt-3 flex items-center gap-2 rounded-lg bg-bad-bg p-2 text-sm font-medium text-bad"><TriangleAlert size={16} /> {failed} message{failed === 1 ? '' : 's'} failed. The CRM actions still went through; send them by hand from the log below.</p>}

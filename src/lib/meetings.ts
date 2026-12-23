@@ -10,17 +10,17 @@ export type NoteTaker = { paused: boolean; provider_connected: boolean; join_org
   retention_days: number; proposed_in_email: 'omit' | 'label'; send_from: string; bot_name: string; bot_email: string; vocabulary: string[]; removed_series: string[] }
 
 export const BOT: Record<string, { label: string; cls: string; live?: boolean }> = {
-  will_join: { label: 'Note taker on', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200' },
+  will_join: { label: 'Ready to record', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200' },
   joining: { label: 'Joining…', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200', live: true },
   waiting_admit: { label: 'Waiting to be admitted', cls: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200', live: true },
   recording: { label: 'Recording now', cls: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200', live: true },
-  left: { label: 'Note taker left', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300' },
+  left: { label: 'Recording ended', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300' },
   removed: { label: 'Note taker removed', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300' },
   skipped: { label: 'Skipped', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300' },
-  not_connected: { label: 'Free server not set up', cls: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' },
+  not_connected: { label: 'AI not connected', cls: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' },
   manual: { label: 'Record or upload', cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300' },
 }
-export const PLATFORM: Record<string, string> = { google_meet: 'Google Meet', jitsi: 'Jitsi (team)', zoom: 'Zoom', teams: 'Microsoft Teams', in_person: 'In person', upload: 'Recording upload', other: 'Online' }
+export const PLATFORM: Record<string, string> = { google_meet: 'Google Meet', jitsi: 'Jitsi', zoom: 'Zoom', teams: 'Microsoft Teams', in_person: 'In person', upload: 'Recording upload', other: 'Online' }
 export const stamp = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 /** Reads pasted transcripts: "[12:05] Riya: text", "00:12:05 Riya - text", or "Riya: text". */
