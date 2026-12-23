@@ -9,6 +9,8 @@ export const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/calen
 export const googleReady = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
 export const site = () => (process.env.SITE_URL ?? 'https://naukrisala-crm.vercel.app').replace(/\/$/, '')
 const key = () => createHash('sha256').update(`naukrisala-google:${process.env.GOOGLE_CLIENT_SECRET}`).digest()
+/** Proves to the database that this server asks. Only its hash is stored there. */
+export const googleProof = () => createHash('sha256').update(`naukrisala-google-proof:${process.env.GOOGLE_CLIENT_SECRET}`).digest('hex')
 export const seal = (t: string) => { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', key(), iv); const ct = Buffer.concat([c.update(t, 'utf8'), c.final()]); return Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64') }
 const open = (b64: string) => { const b = Buffer.from(b64, 'base64'), d = createDecipheriv('aes-256-gcm', key(), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8') }
 
@@ -67,10 +69,13 @@ export async function sendGmail(to: string, subject: string, text: string, html:
   return email
 }
 
+/** Admin only: an account connected before the proof existed gets it now. Does nothing afterwards. */
+export async function linkGoogleServer() { if (googleReady()) await (await db()).rpc('google_link_server', { p_proof: googleProof() }) }
+
 /** Founder-call booking: anyone in the team may book, so the token comes encrypted (only this server can open it). Null when Google is not connected. */
 async function bookingToken() {
   if (!googleReady()) return null
-  const { data } = await (await db()).rpc('google_sealed_for_booking')
+  const { data } = await (await db()).rpc('google_sealed_for_booking', { p_proof: googleProof() })
   const g = data as { enc: string; scopes: string; email: string } | null
   if (!g) return null
   try {

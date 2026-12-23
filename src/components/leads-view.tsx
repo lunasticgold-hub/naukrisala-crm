@@ -1,5 +1,6 @@
 'use client'
 
+import { csvCell } from '@/lib/rows'
 import { Columns3, Download, LayoutList, Plus, Search, Table2, Trash2, Upload, UserMinus, UserPlus, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -45,7 +46,7 @@ export function LeadsView({ leads, people, courses, me }: { leads: Lead[]; peopl
   const exportCsv = () => {
     const cols = ['full_name', 'mobile', 'email', 'city', 'course', 'source', 'priority', 'stage', 'owner', 'next_follow_up_at', 'attempts', 'created_at']
     const rows = list.map((l) => cols.map((c) => c === 'owner' ? name[l.owner_id ?? ''] ?? '' : c === 'stage' ? stageOf(l.stage).label : String((l as Record<string, unknown>)[c] ?? '')))
-    const csv = [cols, ...rows].map((r) => r.map((v) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v).join(',')).join('\n')
+    const csv = [cols, ...rows].map((r) => r.map(csvCell).join(',')).join('\n')
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `naukrisala-leads-${new Date().toISOString().slice(0, 10)}.csv`; a.click()
   }
 

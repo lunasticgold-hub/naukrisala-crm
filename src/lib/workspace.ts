@@ -1,3 +1,4 @@
+import { csvCell } from './rows'
 // Shared types and helpers for the team workspace (departments, people progress, Brain, founder calls).
 
 export type Dept = { id: string; name: string; short: string; description: string | null; lead_user_id: string | null; colour: string; icon: string; status: 'active' | 'planned' | 'tbc'; is_private_default: boolean; sort: number }
@@ -65,9 +66,7 @@ export function weekRange(offset = 0) {
 }
 export const roleName = (r: string) => (r === 'admin' ? 'Admin' : r === 'manager' ? 'Manager' : 'Member')
 
-export function toCsv(rows: (string | number | boolean | null)[][]) {
-  return rows.map((r) => r.map((c) => { const s = c == null ? '' : String(c); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }).join(',')).join('\n')
-}
+export const toCsv = (rows: (string | number | boolean | null)[][]) => rows.map((r) => r.map(csvCell).join(',')).join('\n')
 
 /** Everyone below a manager through solid lines (primary or second manager). */
 export function chainOf(lines: Line[], manager: string) {

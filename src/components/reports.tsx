@@ -1,5 +1,6 @@
 'use client'
 
+import { csvCell } from '@/lib/rows'
 import { Download } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -15,25 +16,25 @@ export function Reports({ me, range, from, to, people, leads, calls, updates }: 
   const router = useRouter()
   const active = people.filter((p) => p.is_active)
   const sum = (k: keyof Row) => active.filter((p) => !p.peer).reduce((a, p) => a + Number(p[k] ?? 0), 0)
-  const newLeads = leads.filter((l) => l.created_at.slice(0, 10) >= from).length
+  const since = new Date(from + 'T00:00:00+05:30').getTime() // the day starts at midnight in India
+  const newLeads = leads.filter((l) => new Date(l.created_at).getTime() >= since).length
   const kpis = [['Calls', sum('calls')], ['Connected', sum('connected')], ['Demos booked', sum('demos')], ['Enrolled', sum('enrolled')], ['Tasks done', sum('tasks_done')], ['New leads', newLeads]] as const
   const stageCounts = STAGES.map((s) => ({ ...s, n: leads.filter((l) => l.stage === s.key).length }))
   const maxStage = Math.max(1, ...stageCounts.map((s) => s.n))
-  const sources = Object.entries(leads.filter((l) => l.created_at.slice(0, 10) >= from).reduce<Record<string, number>>((a, l) => ((a[l.source] = (a[l.source] ?? 0) + 1), a), {})).sort((a, b) => b[1] - a[1])
+  const sources = Object.entries(leads.filter((l) => new Date(l.created_at).getTime() >= since).reduce<Record<string, number>>((a, l) => ((a[l.source] = (a[l.source] ?? 0) + 1), a), {})).sort((a, b) => b[1] - a[1])
   const outcomes = OUTCOMES.map((o) => ({ ...o, n: calls.filter((c) => c.outcome === o.key).length })).filter((o) => o.n > 0).sort((a, b) => b.n - a.n)
   const days = Math.round((+new Date(to) - +new Date(from)) / 864e5) + 1
   const rate = (id: string) => `${new Set(updates.filter((u) => u.user_id === id).map((u) => u.day)).size}/${days}`
   const csv = () => {
     const head = ['Name', 'Role', 'Calls', 'Connected', 'Demos', 'Tasks done', 'Overdue', 'Open leads', 'Enrolled', 'Daily updates']
-    const body = active.map((p) => [p.full_name, p.role, p.calls, p.connected, p.demos, p.tasks_done, p.overdue, p.open_leads, p.enrolled, rate(p.id)].map((x) => `"${String(x).replace(/"/g, '""')}"`).join(','))
+    const body = active.map((p) => [p.full_name, p.role, p.calls, p.connected, p.demos, p.tasks_done, p.overdue, p.open_leads, p.enrolled, rate(p.id)].map(csvCell).join(','))
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head.join(','), ...body].join('\n')], { type: 'text/csv' })); a.download = `naukrisala-report-${from}-to-${to}.csv`; a.click()
   }
   const who = Object.fromEntries(people.map((p) => [p.id, p.full_name]))
   const [q, setQ] = useState(''); const [many, setMany] = useState(20)
   const found = calls.filter((c) => { const s = q.trim().toLowerCase(); return !s || (c.note ?? '').toLowerCase().includes(s) || (c.leads?.full_name ?? '').toLowerCase().includes(s) || outcomeLabel(c.outcome).toLowerCase().includes(s) })
   const callCsv = () => {
-    const cell = (x: unknown) => { const v = String(x ?? ''); return `"${(/^[=+\-@]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"` }
-    const body = found.map((c) => [dateTime(c.created_at), who[c.caller_id] ?? '', c.leads?.full_name ?? '', c.leads?.course ?? '', outcomeLabel(c.outcome), Math.round(c.duration_s / 6) / 10, c.note ?? ''].map(cell).join(','))
+    const body = found.map((c) => [dateTime(c.created_at), who[c.caller_id] ?? '', c.leads?.full_name ?? '', c.leads?.course ?? '', outcomeLabel(c.outcome), Math.round(c.duration_s / 6) / 10, c.note ?? ''].map(csvCell).join(','))
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + ['Date,Caller,Lead,Course,Outcome,Minutes,Comment', ...body].join('\n')], { type: 'text/csv' })); a.download = `naukrisala-calls-${from}-to-${to}.csv`; a.click()
   }
   const Bar = ({ label, n, max, cls }: { label: string; n: number; max: number; cls?: string }) => (

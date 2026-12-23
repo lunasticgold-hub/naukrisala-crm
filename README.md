@@ -125,6 +125,7 @@ Nothing needs a server of our own. If the free AI is down or a limit is full, re
 - Files: private bucket `content`, 50 MB each (free storage limit), uploaded in 6 MB pieces (`tus-js-client`, MIT) and opened by two-hour links. Free storage is 1 GB for everything: Library shows the use, Admin can remove old versions of published posts there.
 - Nothing is posted by the CRM. Reminders: `app.content_tick`, every 10 minutes, once per event (`app.content_notices`).
 - Tests: `node tests/content.mts` after `tests/workspace.mjs`.
+- Audit repairs, migration 0024: `node tests/audit.mts` after `tests/workspace.mjs`. Lists that can pass 1,000 rows must use `allRows` (`src/lib/rows.ts`); every spreadsheet cell goes through `csvCell`. Run the database change before the app.
 
 ### Google connection (Calendar + Gmail, free)
 1. console.cloud.google.com → new project → enable **Gmail API** and **Google Calendar API**.
