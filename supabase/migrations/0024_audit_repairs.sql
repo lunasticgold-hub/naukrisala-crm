@@ -61,8 +61,15 @@ drop function public.google_sealed_for_booking();
 create function public.google_sealed_for_booking(p_proof text) returns jsonb language sql stable security definer set search_path = '' as $$
   select case when app.is_active_user() and exists (select 1 from app.secrets where key = 'google_server' and hash = encode(extensions.digest(coalesce(p_proof, ''), 'sha256'), 'hex'))
     then (select jsonb_build_object('enc', enc_refresh, 'scopes', scopes, 'email', email) from app.google_account where id = 1) end $$;
-revoke execute on function public.google_save(text, text, text, text), public.google_sealed_for_booking(text), app.password_ok(text) from public, anon, authenticated;
-grant execute on function public.google_save(text, text, text, text), public.google_sealed_for_booking(text) to authenticated;
+-- An account connected before this change keeps working: the server adds its proof once, the next time the Admin opens the CRM.
+create function public.google_link_server(p_proof text) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform app.require_admin();
+  if char_length(coalesce(p_proof, '')) < 32 or not exists (select 1 from app.google_account) then return; end if;
+  insert into app.secrets (key, hash) values ('google_server', encode(extensions.digest(p_proof, 'sha256'), 'hex')) on conflict (key) do nothing;
+end $$;
+revoke execute on function public.google_save(text, text, text, text), public.google_sealed_for_booking(text), public.google_link_server(text), app.password_ok(text) from public, anon, authenticated;
+grant execute on function public.google_save(text, text, text, text), public.google_sealed_for_booking(text), public.google_link_server(text) to authenticated;
 
 -- A6 (P2): the retired separate server's 18 functions were still reachable from the internet. Nothing uses them now.
 do $$ declare f record; begin

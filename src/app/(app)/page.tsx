@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Section, Stat } from '@/components/people-bits'
 import { Announcements, ProgressBoard } from '@/components/workspace-client'
 import { button, PageHead, Pill } from '@/components/ui'
+import { linkGoogleServer } from '@/lib/google'
 import { clock, isOpen, istNow, longDate } from '@/lib/format'
 import { getMe } from '@/lib/session'
 import { allRows } from '@/lib/rows'
@@ -32,6 +33,7 @@ const dayStart = () => `${istDay()}T00:00:00+05:30`
 const dayEnd = () => new Date(new Date(dayStart()).getTime() + 864e5).toISOString()
 
 async function AdminHome({ me }: { me: Member }) {
+  await linkGoogleServer()
   const c = await db()
   const [rows, depts, lines, th, rights, anns, leads, cl, adm, pend, fcalls, board, unanswered] = await Promise.all([
     getProgress(), getDepts(), getLines(), getThresholds(), postRights(me), getAnnouncements([], undefined, true),

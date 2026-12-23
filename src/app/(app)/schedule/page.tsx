@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { contentDays, DayList } from '@/components/content-days'
 import { getAreas } from '@/lib/areas'
 import type { Item } from '@/lib/content'
-import { googleReady } from '@/lib/google'
+import { googleReady, linkGoogleServer } from '@/lib/google'
 import { getMe } from '@/lib/session'
 import { db } from '@/lib/supabase'
 import type { Dir, FounderCall, FounderSettings } from '@/lib/workspace'
@@ -11,6 +11,7 @@ import type { Dir, FounderCall, FounderSettings } from '@/lib/workspace'
 export const metadata = { title: 'Schedule' }
 export default async function Page({ searchParams }: { searchParams: Promise<{ book?: string; call?: string; google?: string }> }) {
   const me = await getMe()
+  if (me.role === 'admin') await linkGoogleServer()
   const { book, call, google } = await searchParams
   const c = await db()
   const [{ data: fs }, { data: calls }, { data: people }, { data: tasks }, { data: blocks }, { data: g }] = await Promise.all([

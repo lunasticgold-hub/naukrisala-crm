@@ -69,6 +69,9 @@ export async function sendGmail(to: string, subject: string, text: string, html:
   return email
 }
 
+/** Admin only: an account connected before the proof existed gets it now. Does nothing afterwards. */
+export async function linkGoogleServer() { if (googleReady()) await (await db()).rpc('google_link_server', { p_proof: googleProof() }) }
+
 /** Founder-call booking: anyone in the team may book, so the token comes encrypted (only this server can open it). Null when Google is not connected. */
 async function bookingToken() {
   if (!googleReady()) return null
