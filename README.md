@@ -119,6 +119,13 @@ Nothing needs a server of our own. If the free AI is down or a limit is full, re
 - Free limits per speech model (Dec 2026): 30 minutes of sound an hour, 2 hours a day; 25 MB a file.
 - Tests: `node tests/notes.mts` (needs the local stack).
 
+## Content Studio
+- `/content` (My content, Production review or Final review, by role), `/content/<id>`. Tables `content_*`, migration 0023. `content_items` is the source of truth; its row in `tasks` only mirrors status and deadline (trigger `content_to_task`), and changes to that task outside Content Studio are refused.
+- Owner = a Member. Production approval = Manager. Final approval = Admin. Drafts and unsubmitted files are visible to the owner only. Submissions are fixed versions; approvals and comments belong to one version.
+- Files: private bucket `content`, 50 MB each (free storage limit), uploaded in 6 MB pieces (`tus-js-client`, MIT) and opened by two-hour links. Free storage is 1 GB for everything: Library shows the use, Admin can remove old versions of published posts there.
+- Nothing is posted by the CRM. Reminders: `app.content_tick`, every 10 minutes, once per event (`app.content_notices`).
+- Tests: `node tests/content.mts` after `tests/workspace.mjs`.
+
 ### Google connection (Calendar + Gmail, free)
 1. console.cloud.google.com → new project → enable **Gmail API** and **Google Calendar API**.
 2. OAuth consent screen → External → add your Gmail as test user → **Publish app** (so the sign-in does not expire every 7 days; Google shows an "unverified app" notice to you, which is expected for a private app).

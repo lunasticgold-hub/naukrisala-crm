@@ -1,11 +1,11 @@
 'use client'
 
-import { ArrowRightLeft, CalendarPlus, Check, ChevronLeft, ClipboardList, Copy, ListPlus, MessageCircle, MoreHorizontal, Pencil, Phone, PhoneCall, Sparkles, StickyNote, Trash2, UserRound } from 'lucide-react'
+import { ArrowRightLeft, ArrowUpRight, CalendarPlus, Check, ChevronLeft, ClipboardList, Copy, ListPlus, MessageCircle, MoreHorizontal, Pencil, Phone, PhoneCall, Sparkles, StickyNote, Trash2, UserRound } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { assignLeads, setTaskStatus, updateLead } from '@/lib/lead-actions'
-import { ago, dueState, outcomeLabel, shortWhen, SOURCES, type Activity, type Call, type Lead, type Task, type Template } from '@/lib/leads'
+import { ago, dueState, outcomeLabel, shortWhen, SOURCES, taskHome, type Activity, type Call, type Lead, type Task, type Template } from '@/lib/leads'
 import { dateTime, showPhone } from '@/lib/format'
 import { Sheet, useToast } from './client'
 import { DueText, PriorityTag, StagePill } from './lead-bits'
@@ -170,12 +170,12 @@ const PersonLink = ({ id, on, className, children }: { id: string; on: boolean; 
 
 export function TaskRow({ t, who, busy, onDone, onOpen, lead }: { t: Task; who?: string; busy: boolean; onDone: () => void; onOpen?: () => void; lead?: { id: string; name: string } }) {
   const done = t.status === 'completed' || t.status === 'cancelled'
-  const due = done ? null : dueState(t.due_at)
+  const due = done ? null : dueState(t.due_at); const home = taskHome(t)
   return (
     <li className={`card flex items-start gap-3 p-3.5 ${due === 'overdue' ? 'border-l-4 border-l-bad' : ''}`}>
-      <button disabled={busy || done} onClick={onDone} aria-label={done ? 'Done' : `Mark done: ${t.title}`} className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border-2 ${done ? 'border-ok bg-ok text-white' : 'border-line hover:border-ok'}`}>{done && <Check size={16} />}</button>
+      {home && !done ? <Link href={home.href} aria-label={`Open in ${home.label}: ${t.title}`} title={`Open in ${home.label}`} className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border-2 border-line text-blue-text hover:border-blue"><ArrowUpRight size={16} /></Link> : <button disabled={busy || done} onClick={onDone} aria-label={done ? 'Done' : `Mark done: ${t.title}`} className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border-2 ${done ? 'border-ok bg-ok text-white' : 'border-line hover:border-ok'}`}>{done && <Check size={16} />}</button>}
       <div className="min-w-0 flex-1">
-        {onOpen ? <button onClick={onOpen} className={`text-left font-medium hover:underline ${done ? 'text-muted line-through' : ''}`}>{t.title}</button> : <p className={`font-medium ${done ? 'text-muted line-through' : ''}`}>{t.title}</p>}
+        {home ? <Link href={home.href} className={`text-left font-medium hover:underline ${done ? 'text-muted line-through' : ''}`}>{t.title}</Link> : onOpen ? <button onClick={onOpen} className={`text-left font-medium hover:underline ${done ? 'text-muted line-through' : ''}`}>{t.title}</button> : <p className={`font-medium ${done ? 'text-muted line-through' : ''}`}>{t.title}</p>}
         <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted">
           <span>{t.type}</span>{who && <span>· {who}</span>}
           {t.due_at && <span className={due === 'overdue' ? 'font-semibold text-bad' : due === 'today' ? 'font-semibold text-warn' : ''}>· {shortWhen(t.due_at)}</span>}

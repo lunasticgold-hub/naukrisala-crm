@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell, Brain, CalendarClock, ChartColumn, ClipboardCheck, ClipboardPen, FilePlus2, House, LayoutGrid, Video, ListChecks, LogOut, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Phone, Plus, Search, Settings, Sparkles, Sun, Users, Contact, type LucideIcon } from 'lucide-react'
+import { Bell, Brain, CalendarClock, ChartColumn, Clapperboard, ClipboardCheck, ClipboardPen, FilePlus2, House, LayoutGrid, Video, ListChecks, LogOut, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Phone, Plus, Search, Settings, Sparkles, Sun, Users, Contact, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -13,7 +13,7 @@ import { OutboxPill } from './outbox-pill'
 import { Avatar, button, Logo, RolePill } from './ui'
 
 type Person = { id: string; full_name: string; email?: string; role: Role }
-type Item = { href: string; label: string; icon: LucideIcon; roles?: Role[]; calling?: boolean; wa?: boolean }
+type Item = { href: string; label: string; icon: LucideIcon; roles?: Role[]; calling?: boolean; wa?: boolean; area?: string }
 const NAV: Item[] = [
   { href: '/', label: 'Home', icon: House },
   { href: '/tasks/review', label: 'Review queue', icon: ClipboardCheck, roles: ['admin'] },
@@ -21,6 +21,7 @@ const NAV: Item[] = [
   { href: '/call', label: 'Call queue', icon: Phone, calling: true },
   { href: '/whatsapp', label: 'WhatsApp chats', icon: MessageCircle, wa: true },
   { href: '/tasks', label: 'Tasks', icon: ListChecks },
+  { href: '/content', label: 'Content Studio', icon: Clapperboard, area: 'content' },
   { href: '/departments', label: 'Departments', icon: LayoutGrid, roles: ['admin', 'manager'] },
   { href: '/people', label: 'People', icon: Users, roles: ['admin', 'manager'] },
   { href: '/team', label: 'My progress', icon: ChartColumn, roles: ['caller'] },
@@ -33,11 +34,13 @@ const NAV: Item[] = [
   { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/settings', label: 'Settings', icon: Settings },
 ]
-const allowed = (n: Item, role: Role, calling: boolean) => (!n.roles || n.roles.includes(role)) && (!n.calling || calling)
+/** Workspaces that only some people have. Missing = no access; the number is what waits for them. */
+export type Areas = Record<string, number>
+const allowed = (n: Item, role: Role, calling: boolean, areas: Areas) => (!n.roles || n.roles.includes(role)) && (!n.calling || calling) && (!n.area || n.area in areas)
 const isOn = (path: string, href: string) => (href === '/' ? path === '/' : href === '/tasks' ? path === '/tasks' : href === '/people' ? path === '/people' || path.startsWith('/team') : href === '/my-department' ? path === href || path.startsWith('/departments/') : path === href || path.startsWith(href + '/'))
 const Badge = ({ n, tone = 'bg-bad' }: { n: number; tone?: string }) => (n > 0 ? <span className={`ml-auto min-w-5 rounded-full px-1.5 text-center text-xs font-bold leading-5 text-white ${tone}`}>{n > 99 ? '99+' : n}</span> : null)
 
-export function Shell({ me, people, collapsed: start, unread = 0, pending = 0, calling = true, wa = null, children }: { wa?: { use: boolean; todo: number } | null; me: Person; people: Person[]; collapsed: boolean; unread?: number; pending?: number; calling?: boolean; children: ReactNode }) {
+export function Shell({ me, people, collapsed: start, unread = 0, pending = 0, calling = true, wa = null, areas = {}, children }: { areas?: Areas; wa?: { use: boolean; todo: number } | null; me: Person; people: Person[]; collapsed: boolean; unread?: number; pending?: number; calling?: boolean; children: ReactNode }) {
   const path = usePathname()
   const [collapsed, setCollapsed] = useState(start)
   const [searching, setSearching] = useState(false)
@@ -72,11 +75,11 @@ export function Shell({ me, people, collapsed: start, unread = 0, pending = 0, c
             {!collapsed && <button onClick={toggle} aria-label="Make sidebar smaller" title="Make sidebar smaller" className="hidden size-11 items-center justify-center rounded-lg text-muted hover:bg-tint lg:flex"><PanelLeftClose size={20} strokeWidth={1.8} /></button>}
           </div>
           <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-2 py-2">
-            {NAV.filter((n) => allowed(n, me.role, calling) && (!n.wa || wa?.use)).map(({ href, label: text, icon: Icon }) => (
+            {NAV.filter((n) => allowed(n, me.role, calling, areas) && (!n.wa || wa?.use)).map(({ href, label: text, icon: Icon, area }) => (
               <Link key={href} href={href} title={text} aria-current={isOn(path, href) ? 'page' : undefined}
                 className={`flex h-11 items-center gap-3 rounded-[10px] text-[15px] font-medium ${collapsed ? 'justify-center' : 'justify-center lg:justify-start lg:px-3'} ${isOn(path, href) ? 'bg-tint text-blue-text' : 'text-ink/80 hover:bg-tint/60'}`}>
-                <span className="relative"><Icon size={20} strokeWidth={1.8} />{collapsed && (href === '/tasks/review' ? pending : href === '/notifications' ? unread : href === '/whatsapp' ? wa?.todo ?? 0 : 0) > 0 && <span className="absolute -right-1 -top-1 size-2.5 rounded-full bg-bad" />}</span><span className={label}>{text}</span>
-                {!collapsed && <span className="hidden lg:contents">{href === '/tasks/review' ? <Badge n={pending} tone="bg-violet-600" /> : href === '/notifications' ? <Badge n={unread} /> : href === '/whatsapp' ? <Badge n={wa?.todo ?? 0} tone="bg-ok" /> : null}</span>}
+                <span className="relative"><Icon size={20} strokeWidth={1.8} />{collapsed && (href === '/tasks/review' ? pending : href === '/notifications' ? unread : href === '/whatsapp' ? wa?.todo ?? 0 : area ? areas[area] : 0) > 0 && <span className="absolute -right-1 -top-1 size-2.5 rounded-full bg-bad" />}</span><span className={label}>{text}</span>
+                {!collapsed && <span className="hidden lg:contents">{href === '/tasks/review' ? <Badge n={pending} tone="bg-violet-600" /> : href === '/notifications' ? <Badge n={unread} /> : href === '/whatsapp' ? <Badge n={wa?.todo ?? 0} tone="bg-ok" /> : area ? <Badge n={areas[area]} tone="bg-violet-600" /> : null}</span>}
                 <span className={`sr-only ${collapsed ? "" : "lg:hidden"}`}>{text}</span>
               </Link>
             ))}
@@ -107,10 +110,10 @@ export function Shell({ me, people, collapsed: start, unread = 0, pending = 0, c
       </div>
       <BottomNav path={path} pending={pending} member={me.role === 'caller'} />
       <button onClick={() => setQuick('menu')} aria-label="Quick add: task, daily update, call with Abhigyan, Brain page" title="Quick add"
-        className={`${path === '/whatsapp' ? '!hidden ' : path === '/call' || path.startsWith('/leads/') ? 'max-sm:hidden ' : ''}fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 flex size-14 items-center justify-center rounded-full bg-blue text-on-blue shadow-lg hover:bg-blue-press sm:bottom-6 sm:right-6`}><Plus size={26} strokeWidth={2.2} /></button>
+        className={`${path === '/whatsapp' || path.startsWith('/content/') ? '!hidden ' : path === '/call' || path.startsWith('/leads/') ? 'max-sm:hidden ' : ''}fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 flex size-14 items-center justify-center rounded-full bg-blue text-on-blue shadow-lg hover:bg-blue-press sm:bottom-6 sm:right-6`}><Plus size={26} strokeWidth={2.2} /></button>
       {quick === 'menu' && <QuickAdd role={me.role} calling={calling} onTask={() => setQuick('task')} onClose={() => setQuick(null)} />}
       {quick === 'task' && <AddTask people={people.map((p) => ({ ...p, is_active: true }))} meId={me.id} meRole={me.role} adminName={people.find((p) => p.role === 'admin')?.full_name.split(' ')[0]} onClose={() => setQuick(null)} />}
-      {searching && <Palette people={people} role={me.role} calling={calling} onClose={() => setSearching(false)} />}
+      {searching && <Palette people={people} role={me.role} calling={calling} areas={areas} onClose={() => setSearching(false)} />}
     </BrainProvider></ToastProvider>
   )
 }
@@ -120,7 +123,7 @@ function AskButton() {
 }
 
 function BottomNav({ path, pending, member }: { path: string; pending: number; member: boolean }) {
-  const more = ['/more', '/reports', '/notifications', '/settings', '/meetings', '/updates', '/departments', '/my-department', '/schedule', '/leads', '/call', '/whatsapp'].some((h) => isOn(path, h))
+  const more = ['/more', '/reports', '/notifications', '/settings', '/meetings', '/updates', '/departments', '/my-department', '/schedule', '/leads', '/call', '/whatsapp', '/content', '/hr', '/teaching'].some((h) => isOn(path, h))
   const tab = (href: string, text: string, Icon: LucideIcon, on: boolean, n = 0) => (
     <Link href={href} aria-current={on ? 'page' : undefined} aria-label={n ? `${text}, ${n} waiting for review` : undefined} className={`relative flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium ${on ? 'text-blue-text' : 'text-muted'}`}><Icon size={22} strokeWidth={1.8} />{text}
       {n > 0 && <span className="absolute left-1/2 top-2 ml-2 min-w-4 rounded-full bg-violet-600 px-1 text-center text-[10px] font-bold leading-4 text-white">{n > 9 ? '9+' : n}</span>}</Link>
@@ -167,7 +170,7 @@ export function ThemeButton({ wide = false }: { wide?: boolean }) {
   )
 }
 
-function Palette({ people, role, calling, onClose }: { people: Person[]; role: Role; calling: boolean; onClose: () => void }) {
+function Palette({ people, role, calling, areas, onClose }: { people: Person[]; role: Role; calling: boolean; areas: Areas; onClose: () => void }) {
   const router = useRouter()
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
@@ -177,7 +180,7 @@ function Palette({ people, role, calling, onClose }: { people: Person[]; role: R
     const has = (...t: string[]) => t.some((x) => x.toLowerCase().includes(s))
     return [
       ...(role === 'caller' ? [] : people).filter((p) => has(p.full_name, p.email ?? '')).slice(0, 8).map((p) => ({ href: `/team/${p.id}`, label: p.full_name, icon: <Avatar name={p.full_name} size={32} />, tail: <RolePill role={p.role} /> })),
-      ...NAV.filter((n) => allowed(n, role, calling) && has(n.label)).map((n) => ({ href: n.href, label: n.label, icon: <span className="flex size-8 items-center justify-center text-muted"><n.icon size={20} strokeWidth={1.8} /></span>, tail: null })),
+      ...NAV.filter((n) => allowed(n, role, calling, areas) && has(n.label)).map((n) => ({ href: n.href, label: n.label, icon: <span className="flex size-8 items-center justify-center text-muted"><n.icon size={20} strokeWidth={1.8} /></span>, tail: null })),
     ]
   }, [q, people])
   const open = (href: string) => { onClose(); router.push(href) }

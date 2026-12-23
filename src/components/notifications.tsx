@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell, CheckCheck, CheckCircle2, ClipboardCheck, Contact, ListChecks, Sun, Trash2, TriangleAlert, X } from 'lucide-react'
+import { Bell, CheckCheck, CheckCircle2, Clapperboard, ClipboardCheck, Contact, ListChecks, Sun, Trash2, TriangleAlert, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useRef, useState, useTransition } from 'react'
 import { markRead } from '@/lib/lead-actions'
@@ -10,7 +10,7 @@ import { Sheet, useToast } from './client'
 import { button, Empty, PageHead } from './ui'
 
 type N = { id: number; kind: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string }
-const ICON: Record<string, typeof Bell> = { review: ClipboardCheck, review_result: ClipboardCheck, task: ListChecks, proof: ListChecks, blocked: TriangleAlert, escalation: TriangleAlert, ai_cap: TriangleAlert, lead: Contact, digest: Sun }
+const ICON: Record<string, typeof Bell> = { review: ClipboardCheck, review_result: ClipboardCheck, task: ListChecks, proof: ListChecks, blocked: TriangleAlert, escalation: TriangleAlert, ai_cap: TriangleAlert, lead: Contact, digest: Sun, content: Clapperboard }
 
 export function Notifications({ items: server, total }: { items: N[]; total: number }) {
   const router = useRouter(); const toast = useToast(); const [busy, go] = useTransition()

@@ -7,7 +7,7 @@ import { useMemo, useState, useTransition } from 'react'
 import { BOARD_COLS, type BoardTask, type Dept } from '@/lib/workspace'
 import { BoardSummary, TaskDetail } from './task-detail'
 import { resubmitTask, setTaskStatus, snoozeTask } from '@/lib/lead-actions'
-import { chipTime, dueState, isLive, isoToIst, istToIso, shortWhen, taskState, type Task } from '@/lib/leads'
+import { chipTime, dueState, isLive, isoToIst, istToIso, shortWhen, taskHome, taskState, type Task } from '@/lib/leads'
 import { Sheet, useToast } from './client'
 import { AddTask } from './lead-forms'
 import { TaskRow } from './lead-page'
@@ -38,7 +38,7 @@ export function TasksView({ tasks, people, leads, me, start, board, depts, openI
   const mineSent = tasks.filter((t) => t.assigner_id === me.id && t.assignee_id !== me.id)
   const sentBy = { pending: mineSent.filter((t) => t.approval_status === 'pending'), live: mineSent.filter((t) => isLive(t) && active(t)), done: mineSent.filter((t) => isLive(t) && t.status === 'completed'),
     sent_back: mineSent.filter((t) => t.approval_status === 'sent_back'), rejected: mineSent.filter((t) => t.approval_status === 'rejected') }
-  const review = live.filter((t) => t.status === 'submitted' && t.assignee_id !== me.id && (t.assigner_id === me.id || admin))
+  const review = live.filter((t) => t.status === 'submitted' && !taskHome(t) && t.assignee_id !== me.id && (t.assigner_id === me.id || admin))
   const pendingAll = tasks.filter((t) => t.approval_status === 'pending').length
   const groups = [['', by[seg]] as [string, Task[]]]
   const run = (fn: () => Promise<{ ok: boolean; message: string } | null>) => go(async () => { const r = await fn(); toast(r); setOpen(null); setFix(null); router.refresh() })
@@ -92,7 +92,7 @@ export function TasksView({ tasks, people, leads, me, start, board, depts, openI
                 <div className="mt-2 flex gap-2">
                   {t.approval_status === 'sent_back' && <button onClick={() => setFix(t)} className={button('primary', 'sm')}>Edit and resend</button>}
                   {t.approval_status === 'pending' && <button disabled={busy} onClick={() => run(() => setTaskStatus(t.id, 'cancelled'))} className={button('ghost', 'sm')}>Withdraw</button>}
-                  {isLive(t) && t.status === 'submitted' && <button onClick={() => setOpen(t)} className={button('secondary', 'sm')}>Check proof</button>}
+                  {isLive(t) && t.status === 'submitted' && !taskHome(t) && <button onClick={() => setOpen(t)} className={button('secondary', 'sm')}>Check proof</button>}
                 </div>
               </li>))}</ul>
           )}

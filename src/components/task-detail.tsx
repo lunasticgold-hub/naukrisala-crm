@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { browserDb } from '@/lib/browser-supabase'
 import { setTaskStatus, snoozeTask } from '@/lib/lead-actions'
-import { chipTime, istToIso, shortWhen, taskState, type Task } from '@/lib/leads'
+import { chipTime, istToIso, shortWhen, taskHome, taskState, type Task } from '@/lib/leads'
 import { addComment, searchBrain, setProgress, setTaskMeta, taskDetail, type Comment } from '@/lib/workspace-actions'
 import type { BrainHit, Dept } from '@/lib/workspace'
 import { Sheet, useToast } from './client'
@@ -33,7 +33,7 @@ export function TaskDetail({ id, me, people, depts, onClose }: { id: string; me:
   const t = d.task
   const mine = t.assignee_id === me.id
   const boss = t.assigner_id === me.id || me.role === 'admin' || (!mine && !t.is_private && me.role === 'manager')
-  const canDelete = me.role === 'admin' || (me.role === 'manager' && !t.is_private)
+  const home = taskHome(t); const canDelete = !home && (me.role === 'admin' || (me.role === 'manager' && !t.is_private))
   const live = t.approval_status === 'not_required' || t.approval_status === 'approved'
   const open = live && !['completed', 'cancelled'].includes(t.status)
   const st = taskState(t)
@@ -59,7 +59,7 @@ export function TaskDetail({ id, me, people, depts, onClose }: { id: string; me:
       {t.block_reason && t.status === 'blocked' && <p className="mb-3 rounded-lg bg-bad-bg p-3 text-sm text-bad">Blocked: {t.block_reason}</p>}
       {t.review_comment && <p className="mb-3 rounded-lg bg-warn-bg p-3 text-sm text-warn">Sent back: {t.review_comment}</p>}
 
-      {reviewing ? (
+      {home ? <div className="mb-4"><Link href={home.href} onClick={onClose} className={button() + ' w-full'}>Open in {home.label}</Link><p className="mt-2 text-xs text-muted">Status and deadline change there, and this task follows.</p></div> : reviewing ? (
         <div className="mb-4 rounded-xl border border-line p-3">
           <p className="mb-2 break-words text-sm">Proof: {t.proof}</p>
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder="Comment (needed to send back)" className={inputClass + ' h-auto py-2'} />

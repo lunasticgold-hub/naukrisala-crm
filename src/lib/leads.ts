@@ -16,8 +16,10 @@ export type Task = {
   review_comment: string | null; is_auto: boolean; completed_at: string | null; created_at: string
   approval_status: Approval; approved_by: string | null; approved_at: string | null; admin_comment: string | null
   source_type: 'manual' | 'meeting' | 'call' | 'system'; source_meeting_id: string | null; source_quote: string | null; source_ts: number | null
-  needs_confirmation: boolean; submitted_at: string; parent_id: string | null
+  needs_confirmation: boolean; submitted_at: string; parent_id: string | null; content_id?: string | null
 }
+/** Work that lives in its own workspace. The task is only a linked entry. */
+export const taskHome = (t: { content_id?: string | null }) => (t.content_id ? { href: `/content/${t.content_id}`, label: 'Content Studio' } : null)
 export type Approval = 'not_required' | 'pending' | 'approved' | 'sent_back' | 'rejected'
 export const isLive = (t: Pick<Task, 'approval_status'>) => t.approval_status === 'not_required' || t.approval_status === 'approved'
 /** Task status colours, same everywhere. Always shown with text, never colour alone. */
