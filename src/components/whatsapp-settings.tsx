@@ -38,22 +38,34 @@ export function WhatsAppSettings({ s, status, daily, log, myNumber, myId, projec
           <button disabled={busy || !status.connected} onClick={() => run(waTest)} className={button('primary', 'sm')}><Send size={16} /> Send test message</button></div>
         {failed > 0 && <p className="mt-3 flex items-center gap-2 rounded-lg bg-bad-bg p-2 text-sm font-medium text-bad"><TriangleAlert size={16} /> {failed} message{failed === 1 ? '' : 's'} failed. The CRM actions still went through; send them by hand from the log below.</p>}
       </section>
+      <section id="chats" className="card scroll-mt-20 p-5 lg:col-span-2">
+        <h2 className="text-lg font-semibold">Read customer chats from +91 81206 94235 (official way)</h2>
+        <p className="mt-1 text-sm text-muted">Until this is connected, use <Link href="/whatsapp" className="font-semibold text-blue-text underline">WhatsApp chats → Paste chat</Link>. Nothing in the CRM can send a message to a customer.</p>
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
+          <li><b>Check the phone.</b> It must be the green <b>WhatsApp Business</b> app with a B in the logo, version 2.24.17 or newer, used for at least 7 days. Groups are not shared.</li>
+          <li><b>Choose an official Meta partner</b> that offers Coexistence, so the app keeps working. Ask them: monthly fee, any fee for incoming messages, and whether they pass Meta’s events to our address.</li>
+          <li><b>Know before you connect:</b> linked devices are logged out once and must be linked again (WhatsApp for Windows is not supported), broadcast lists become read-only, and the app must be opened at least every 13 days.</li>
+          <li><b>Old chats:</b> choose not to share history. The CRM ignores old chats even if they are sent.</li>
+          <li><b>Address for events:</b> <code className="break-all">{project ? `https://${project}.supabase.co/functions/v1/wa-dispatch` : '(your receiver address)'}</code>. Fields: <b>messages</b> and <b>smb_message_echoes</b>.</li>
+          <li><b>Secrets,</b> typed by you only in {project ? <a className="font-semibold underline" target="_blank" rel="noreferrer" href={`https://supabase.com/dashboard/project/${project}/functions/secrets`}>Edge Function Secrets</a> : 'Edge Function Secrets'}: <code>WHATSAPP_VERIFY_TOKEN</code> and <code>WHATSAPP_APP_SECRET</code>. If the partner cannot sign events: <code>WHATSAPP_WEBHOOK_KEY</code>, at least 24 random characters, sent in the header <code>x-crm-key</code>.</li>
+        </ol>
+      </section>
       <details className="card p-5 lg:col-span-2" open={v.provider === 'cloud_api'}>
         <summary className="mb-3 cursor-pointer font-semibold">Official WhatsApp Business API (optional; Meta charges per message)</summary>
         <div className="flex flex-wrap items-center gap-3">
           {status.connected ? <CircleCheck size={28} className="text-ok" aria-hidden /> : <CircleDashed size={28} className="text-muted" aria-hidden />}
           <div className="mr-auto min-w-0"><p className="text-lg font-semibold">{status.connected ? `Connected as ${status.number}` : 'Not connected'}</p>
-            <p className="text-sm text-muted">{status.connected ? `${status.name ?? 'WhatsApp Business'} · official Cloud API${status.quality ? ` · quality ${status.quality}` : ''}` : status.reason === 'error' ? `Error: ${status.error}` : 'Add the keys below. New WhatsApp messages then become leads, and the team replies from the WhatsApp screen in the CRM.'}{status.checked_at && ` · checked ${shortWhen(status.checked_at)}`}</p></div>
+            <p className="text-sm text-muted">{status.connected ? `${status.name ?? 'WhatsApp Business'} · official Cloud API${status.quality ? ` · quality ${status.quality}` : ''}` : status.reason === 'error' ? `Error: ${status.error}` : 'This is only for work alerts to your team. In-app notifications work without it.'}{status.checked_at && ` · checked ${shortWhen(status.checked_at)}`}</p></div>
           <button disabled={busy} onClick={() => run(waCheck)} className={button('secondary', 'sm')}><RefreshCw size={16} /> Check connection</button>
         </div>
         {!status.connected && (
           <details className="mt-4 rounded-xl border border-line p-4" open>
             <summary className="cursor-pointer font-semibold">How to connect (about 20 minutes, one time)</summary>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
-              <li>Open <b>business.facebook.com</b> → WhatsApp Manager → add the number leads write to, and verify it. Added this direct way, the number stops working in the WhatsApp app on the phone. To keep the app as well, the number must be connected through a Meta partner.</li>
+              <li>Open <b>business.facebook.com</b> → WhatsApp Manager → add a <b>separate</b> number for team alerts and verify it. Do not use +91 81206 94235 here: added this way it would stop working in the app on your phone.</li>
               <li>In <b>developers.facebook.com</b> → your app → WhatsApp → API setup: copy the <b>Phone number ID</b>, and create a <b>permanent access token</b> (System user → Generate token → whatsapp_business_messaging).</li>
               <li>Add them in Supabase, never in chat: {project ? <a className="font-semibold underline" target="_blank" rel="noreferrer" href={`https://supabase.com/dashboard/project/${project}/functions/secrets`}>Edge Function Secrets</a> : 'Edge Function Secrets'} → <code>WHATSAPP_TOKEN</code>, <code>WHATSAPP_PHONE_NUMBER_ID</code>, plus any long random text as <code>WHATSAPP_VERIFY_TOKEN</code> and your app secret as <code>WHATSAPP_APP_SECRET</code>.</li>
-              <li>To receive messages: in the Meta app → WhatsApp → Configuration → Webhook URL <code className="break-all">{project ? `https://${project}.supabase.co/functions/v1/wa-dispatch` : '(your sender address)'}</code>, the same verify token, subscribe to <b>messages</b> (and <b>smb_message_echoes</b> if the phone app stays in use).</li>
+              <li>For delivery ticks: in the Meta app → WhatsApp → Configuration → Webhook URL <code className="break-all">{project ? `https://${project}.supabase.co/functions/v1/wa-dispatch` : '(your sender address)'}</code>, the same verify token, subscribe to <b>messages</b>.</li>
               <li>Messages to people who have not messaged your number in 24 hours need <b>approved templates</b>: create them in WhatsApp Manager, then type their names below.</li>
               <li>Tap <b>Check connection</b>, then <b>Send test message</b>.</li>
             </ol>

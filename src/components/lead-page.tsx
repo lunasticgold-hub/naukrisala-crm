@@ -13,7 +13,7 @@ import { CallComment } from './comment-box'
 import { AddTask, Disposition, NoteBox, Script, StageSheet } from './lead-forms'
 import { WaReply } from './wa-reply'
 import { useBrain } from './brain-chat'
-import { WaChat } from './wa-inbox'
+import { WaPane } from './wa-inbox'
 import { DeleteSheet } from './trash-ui'
 import { Avatar, button, Field, Input, inputClass, Pill } from './ui'
 
@@ -22,7 +22,7 @@ type Me = { id: string; role: string; name: string }
 const TABS = ['Timeline', 'Calls', 'WhatsApp', 'Tasks', 'Notes'] as const
 const ICON: Record<string, typeof Phone> = { call: PhoneCall, note: StickyNote, task: ClipboardList, whatsapp: MessageCircle, assigned: UserRound, stage: ArrowRightLeft, demo: CalendarPlus, created: ListPlus, import: ListPlus, edit: Pencil, payment: Check }
 
-export function LeadPage({ lead, calls, tasks, acts, people, directory, templates, script, courses, me, chat }: { chat: boolean; lead: Lead; calls: Call[]; tasks: Task[]; acts: Activity[]; people: Person[]; directory: { id: string; full_name: string; role: string }[]; templates: Template[]; script: string; courses: string[]; me: Me }) {
+export function LeadPage({ lead, calls, tasks, acts, people, directory, templates, script, courses, me, chat }: { chat: string | null; lead: Lead; calls: Call[]; tasks: Task[]; acts: Activity[]; people: Person[]; directory: { id: string; full_name: string; role: string }[]; templates: Template[]; script: string; courses: string[]; me: Me }) {
   const router = useRouter(); const toast = useToast(); const [busy, start] = useTransition()
   const [del, setDel] = useState(false)
   const [open, setOpen] = useState<'log' | 'wa' | 'stage' | 'task' | 'more' | 'edit' | 'assign' | null>(null)
@@ -121,7 +121,7 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
               {!calls.length && <li className="card p-5 text-center text-sm text-muted">No calls yet. Tap Call to start.</li>}
             </ul>
           )}
-          {tab === 'WhatsApp' && <WaChat key={lead.mobile} mobile={lead.mobile} name={n} leadId={lead.id} className="card h-[520px]" />}
+          {tab === 'WhatsApp' && chat && <WaPane key={chat} id={chat} me={me} className="card overflow-hidden lg:h-[600px]" onChange={() => router.refresh()} onMoved={() => router.refresh()} />}
           {tab === 'Tasks' && (
             <>
               <button onClick={() => setOpen('task')} className={button('secondary', 'sm') + ' mb-3'}><ListPlus size={18} /> Add task</button>

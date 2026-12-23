@@ -9,10 +9,11 @@ export const metadata = { title: 'More' }
 export default async function Page() {
   const me = await getMe()
   const c = await db()
-  const [{ data: calling }, { data: wa }] = await Promise.all([c.rpc('in_calling_me'), c.rpc('wa_inbox_state')])
+  const [{ data: calling }, { data: wa }] = await Promise.all([c.rpc('in_calling_me'), c.rpc('wa_state')])
   const items = [
     ...(me.role === 'admin' ? [{ href: '/tasks/review', label: 'Review queue', icon: ClipboardCheck }] : []),
-    ...(calling ? [{ href: '/call', label: 'Call queue', icon: Phone }, { href: '/leads', label: 'Leads', icon: Contact }, ...((wa as { on?: boolean } | null)?.on ? [{ href: '/whatsapp', label: 'WhatsApp', icon: MessageCircle }] : [])] : []),
+    ...(calling ? [{ href: '/call', label: 'Call queue', icon: Phone }, { href: '/leads', label: 'Leads', icon: Contact }] : []),
+    ...((wa as { use?: boolean } | null)?.use ? [{ href: '/whatsapp', label: 'WhatsApp chats', icon: MessageCircle }] : []),
     me.role === 'caller' ? { href: '/my-department', label: 'My Department', icon: LayoutGrid } : { href: '/departments', label: 'Departments', icon: LayoutGrid },
     { href: '/schedule', label: me.role === 'admin' ? 'Schedule: founder calls' : 'Book a call with Abhigyan', icon: CalendarClock },
     { href: '/updates', label: 'Daily update', icon: ClipboardPen },

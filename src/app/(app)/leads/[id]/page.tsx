@@ -21,8 +21,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     c.from('app_settings').select('value').eq('key', 'caller_script').maybeSingle(),
     c.from('courses').select('name').order('sort'),
     c.rpc('team_directory'),
-    c.rpc('wa_inbox_state'),
+    c.from('wa_conversations').select('id').eq('lead_id', id).order('last_message_at', { ascending: false }).limit(1),
   ])
-  return <LeadPage chat={Boolean((wa as { on?: boolean } | null)?.on)} lead={lead} calls={calls ?? []} tasks={tasks ?? []} acts={acts ?? []} people={people ?? []} templates={templates ?? []} directory={(directory ?? []) as { id: string; full_name: string; role: string }[]}
+  return <LeadPage chat={wa?.[0]?.id ?? null} lead={lead} calls={calls ?? []} tasks={tasks ?? []} acts={acts ?? []} people={people ?? []} templates={templates ?? []} directory={(directory ?? []) as { id: string; full_name: string; role: string }[]}
     script={String(script?.value ?? '')} courses={(courses ?? []).map((x) => x.name)} me={{ id: me.id, role: me.role, name: me.full_name }} />
 }

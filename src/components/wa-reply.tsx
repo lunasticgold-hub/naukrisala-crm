@@ -15,10 +15,10 @@ type Draft = { id: string; text: string; tpl: string; handed: boolean; opened: b
 const blank = (): Draft => ({ id: crypto.randomUUID(), text: '', tpl: '', handed: false, opened: false, logged: false })
 
 /** Prepare, hand over, record. Nothing here sends a message: the person taps Send inside WhatsApp. The draft stays on this device, like call notes. */
-export function WaReply({ lead, templates, me, onClose, onEdit }: { lead: Lead; templates: Template[]; me: { id: string; name: string }; onClose: () => void; onEdit?: () => void }) {
+export function WaReply({ lead, templates, me, suggest, onClose, onEdit }: { lead: Lead; templates: Template[]; me: { id: string; name: string }; suggest?: string; onClose: () => void; onEdit?: () => void }) {
   const KEY = `crm-wa-draft-${me.id}-${lead.id}`; const toast = useToast(); const router = useRouter(); const box = useRef<HTMLTextAreaElement>(null)
   const [d, setD] = useState<Draft>(blank); const [ready, setReady] = useState(false); const [busy, setBusy] = useState(false); const [note, setNote] = useState(''); const lock = useRef(false)
-  useEffect(() => { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s?.id) setD({ ...blank(), ...s }) } catch {} setReady(true); router.refresh() }, [KEY, router]) // refresh: use the lead's latest number
+  useEffect(() => { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s?.id) setD({ ...blank(), ...s }); else { const t = templates.find((x) => x.key === suggest); if (t) setD({ ...blank(), tpl: t.key, text: fillReply(t.key, t.body, lead, me.name) }) } } catch {} setReady(true); router.refresh() }, [KEY, router]) // eslint-disable-line react-hooks/exhaustive-deps -- refresh: use the lead's latest number
   useEffect(() => { if (!ready) return; try { d.text || d.handed ? localStorage.setItem(KEY, JSON.stringify(d)) : localStorage.removeItem(KEY) } catch {} }, [d, KEY, ready])
   const name = lead.full_name.replace('[Sample] ', ''), to = recipient(lead), gaps = missing(d.text)
   const link = to.ok ? replyLink(to.digits, d.text) : '', long = link.length > MAX_LINK
