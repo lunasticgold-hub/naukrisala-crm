@@ -16,8 +16,8 @@ export type Sec = { id: string; name: string; short: string; colour: string; cou
 type Q = { id: string; question: string; asked_by_name: string; status: string; created_at: string }
 
 /* ---------------- Brain home ---------------- */
-export function BrainHome({ sections, pinned, recent, startHere, drafts, questions, section, canQuestions, initialQ }: { sections: Sec[]; pinned: BrainHit[]; recent: BrainHit[]; startHere: { path: string; label: string; pages: BrainHit[] }[]; drafts: { id: string; title: string; kind: string }[]; questions: Q[] | null; section?: string; canQuestions: boolean; initialQ?: string }) {
-  const [mode, setMode] = useState<'search' | 'ask'>('search'); const [q, setQ] = useState(initialQ ?? ''); const [hits, setHits] = useState<BrainHit[] | null>(null); const [loading, setLoading] = useState(false)
+export function BrainHome({ sections, pinned, recent, startHere, drafts, questions, section, canQuestions, canSearch, initialQ }: { sections: Sec[]; pinned: BrainHit[]; recent: BrainHit[]; startHere: { path: string; label: string; pages: BrainHit[] }[]; drafts: { id: string; title: string; kind: string }[]; questions: Q[] | null; section?: string; canQuestions: boolean; canSearch: boolean; initialQ?: string }) {
+  const [mode, setMode] = useState<'search' | 'ask'>('search'); const [q, setQ] = useState(canSearch ? initialQ ?? '' : ''); const [hits, setHits] = useState<BrainHit[] | null>(null); const [loading, setLoading] = useState(false)
   const [tab, setTab] = useState<'browse' | 'questions'>('browse')
   const sec = sections.find((s) => s.id === section)
   const name = Object.fromEntries(sections.map((s) => [s.id, s]))
@@ -33,11 +33,12 @@ export function BrainHome({ sections, pinned, recent, startHere, drafts, questio
         <Link href={`/brain/new${section ? `?section=${section}` : ''}`} className={button('primary', 'sm')}><FilePlus2 size={18} /> New page</Link>
       </div>
       <div className="card mb-5 p-3 sm:p-4">
-        <div role="tablist" className="mb-3 inline-flex rounded-[10px] bg-line/50 p-1">
+        {!canSearch && <h2 className="mb-3 flex items-center gap-2 font-semibold"><Sparkles size={18} className="text-blue-text" /> Ask Brain</h2>}
+        {canSearch && <div role="tablist" className="mb-3 inline-flex rounded-[10px] bg-line/50 p-1">
           <button role="tab" aria-selected={mode === 'search'} onClick={() => setMode('search')} className={`flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold ${mode === 'search' ? 'bg-surface shadow-card' : 'text-muted'}`}><Search size={16} /> Search</button>
           <button role="tab" aria-selected={mode === 'ask'} onClick={() => setMode('ask')} className={`flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold ${mode === 'ask' ? 'bg-surface shadow-card' : 'text-muted'}`}><Sparkles size={16} /> Ask Brain</button>
-        </div>
-        {mode === 'search' ? (
+        </div>}
+        {canSearch && mode === 'search' ? (
           <label className="relative block"><Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} data-focus placeholder={sec ? `Search ${sec.short}` : 'Search SOPs, scripts, FAQs, notes…'} aria-label="Search Brain" className={inputClass + ' pl-10'} /></label>
         ) : <Ask />}
       </div>
@@ -45,7 +46,8 @@ export function BrainHome({ sections, pinned, recent, startHere, drafts, questio
         <section aria-label="Results">
           <h2 className="mb-2 text-sm font-semibold text-muted">{loading ? 'Searching…' : `${hits.length} ${hits.length === 1 ? 'page' : 'pages'}`}</h2>
           <Results hits={hits} name={name} />
-          {!hits.length && !loading && <p className="card p-5 text-sm text-muted">Nothing found. Try fewer words, or <button onClick={() => setMode('ask')} className="font-semibold text-blue-text underline">ask Brain</button>.</p>}
+          {!hits.length && !loading && !canSearch && <p className="card p-5 text-sm text-muted">No pages here yet.</p>}
+          {!hits.length && !loading && canSearch && <p className="card p-5 text-sm text-muted">Nothing found. Try fewer words, or <button onClick={() => setMode('ask')} className="font-semibold text-blue-text underline">ask Brain</button>.</p>}
         </section>
       ) : mode === 'search' && (
         <>
@@ -163,7 +165,7 @@ export function BrainPageView({ page, section, owner, editorName, versions, task
             </div>
           </div>
           <aside className="space-y-5">
-            {page.tags.length > 0 && <div><h2 className="mb-1.5 text-sm font-semibold">Tags</h2><div className="flex flex-wrap gap-1.5">{page.tags.map((t) => <Link key={t} href={`/brain?q=${encodeURIComponent(t)}`} className="rounded-full bg-tint px-2.5 py-0.5 text-xs font-semibold text-blue-text">{t}</Link>)}</div></div>}
+            {page.tags.length > 0 && <div><h2 className="mb-1.5 text-sm font-semibold">Tags</h2><div className="flex flex-wrap gap-1.5">{page.tags.map((t) => canDelete ? <Link key={t} href={`/brain?q=${encodeURIComponent(t)}`} className="rounded-full bg-tint px-2.5 py-0.5 text-xs font-semibold text-blue-text">{t}</Link> : <Pill key={t} tone="blue">{t}</Pill>)}</div></div>}
             <div><h2 className="mb-1.5 text-sm font-semibold">Tasks using this page</h2>{tasks.length ? <ul className="space-y-1 text-sm">{tasks.map((t) => <li key={t.id}><Link href={`/tasks?task=${t.id}`} className="text-blue-text hover:underline">{t.title}</Link></li>)}</ul> : <p className="text-sm text-muted">None yet. Link it from a task.</p>}</div>
             {related.length > 0 && <div><h2 className="mb-1.5 text-sm font-semibold">Related</h2><ul className="space-y-1 text-sm">{related.map((r) => <li key={r.id}><Link href={`/brain/${r.id}`} className="text-blue-text hover:underline">{r.title}</Link></li>)}</ul></div>}
           </aside>

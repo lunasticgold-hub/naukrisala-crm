@@ -29,5 +29,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   return <BrainHome sections={sections.map((s) => ({ ...s, count: counts[s.id] ?? 0 }))} section={sec} initialQ={q}
     pinned={pages.filter((p) => p.pinned && p.status === 'published' && (!sec || p.section === sec))} recent={(recent ?? []) as BrainHit[]}
     startHere={paths.map((p) => ({ ...p, pages: pages.filter((x) => x.status === 'published' && x.start_here?.includes(p.path)) }))}
-    drafts={sec ? drafts.filter((d) => titles[d.id]?.section === sec) : drafts} questions={(questions.data ?? null) as never} canQuestions={me.role !== 'caller'} />
+    drafts={sec ? drafts.filter((d) => titles[d.id]?.section === sec) : drafts} questions={(questions.data ?? null) as never} canQuestions={me.role !== 'caller'} canSearch={me.role === 'admin'} />
 }
