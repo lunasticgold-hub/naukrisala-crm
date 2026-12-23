@@ -15,7 +15,7 @@ import { getMe } from '@/lib/session'
 import { db } from '@/lib/supabase'
 import type { Member } from '@/lib/types'
 import { getDepts, getThresholds, rangeDates } from '@/lib/workspace-data'
-import { CALL_STATE, istWhen, weekRange, type BoardTask, type Card, type Event, type FounderCall, type Goal, type Kpi, type Progress } from '@/lib/workspace'
+import { istDay, CALL_STATE, istWhen, weekRange, type BoardTask, type Card, type Event, type FounderCall, type Goal, type Kpi, type Progress } from '@/lib/workspace'
 
 export const metadata: Metadata = { title: 'Person' }
 const CAL: Record<string, string> = { on_time: 'bg-ok', late: 'bg-warn', missing: 'bg-bad', sunday: 'bg-line', away: 'bg-line', before: 'bg-transparent border border-dashed border-line', not_yet: 'bg-surface border border-line' }
@@ -69,7 +69,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const isFounder = fs?.founder_id === id
   const meets_ = ((meets.data ?? []) as unknown as { meetings: { id: string; title: string; starts_at: string | null; status: string } | null }[]).map((m) => m.meetings).filter((m): m is { id: string; title: string; starts_at: string | null; status: string } => Boolean(m)).sort((a, b) => (b.starts_at ?? '').localeCompare(a.starts_at ?? '')).slice(0, 6)
   const isCalling = u.departments.some((d) => d.id === 'calling') || (u.role === 'caller' && !u.departments.length)
-  const away = u.away_from && new Date().toISOString().slice(0, 10) >= u.away_from && new Date().toISOString().slice(0, 10) <= (u.away_until ?? u.away_from)
+  const away = u.away_from && istDay() >= u.away_from && istDay() <= (u.away_until ?? u.away_from)
 
   return (
     <div className="space-y-6">

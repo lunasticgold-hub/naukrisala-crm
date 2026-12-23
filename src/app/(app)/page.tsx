@@ -5,6 +5,7 @@ import { Announcements, ProgressBoard } from '@/components/workspace-client'
 import { button, PageHead, Pill } from '@/components/ui'
 import { clock, isOpen, istNow, longDate } from '@/lib/format'
 import { getMe } from '@/lib/session'
+import { allRows } from '@/lib/rows'
 import { db } from '@/lib/supabase'
 import type { Member, WorkingHours } from '@/lib/types'
 import { getAnnouncements, getDepts, getLines, getMyDepts, getProgress, getThresholds, postRights } from '@/lib/workspace-data'
@@ -32,10 +33,10 @@ const dayEnd = () => new Date(new Date(dayStart()).getTime() + 864e5).toISOStrin
 
 async function AdminHome({ me }: { me: Member }) {
   const c = await db()
-  const [rows, depts, lines, th, rights, anns, leads, calls, adm, pend, fcalls, board, unanswered] = await Promise.all([
+  const [rows, depts, lines, th, rights, anns, leads, cl, adm, pend, fcalls, board, unanswered] = await Promise.all([
     getProgress(), getDepts(), getLines(), getThresholds(), postRights(me), getAnnouncements([], undefined, true),
     c.from('leads').select('id', { count: 'exact', head: true }).gte('created_at', dayStart()),
-    c.from('calls').select('outcome').gte('created_at', dayStart()).limit(5000),
+    allRows<{ outcome: string }>((a, z) => c.from('calls').select('outcome').gte('created_at', dayStart()).order('id').range(a, z)),
     c.from('activities').select('id', { count: 'exact', head: true }).eq('kind', 'stage').eq('meta->>to', 'enrolled').gte('created_at', dayStart()),
     c.from('tasks').select('id,title,submitted_at,assignee_id').eq('approval_status', 'pending').order('submitted_at').limit(4),
     c.from('founder_calls').select('*').in('status', ['pending', 'confirmed']).gte('ends_at', new Date().toISOString()).lt('starts_at', dayEnd()).order('starts_at').returns<FounderCall[]>(),
@@ -43,7 +44,6 @@ async function AdminHome({ me }: { me: Member }) {
     c.from('brain_questions').select('id', { count: 'exact', head: true }).eq('status', 'no_answer'),
   ])
   const { count: pendCount } = await c.from('tasks').select('id', { count: 'exact', head: true }).eq('approval_status', 'pending')
-  const cl = (calls.data ?? []) as { outcome: string }[]
   const connected = cl.filter((x) => !['no_answer', 'busy', 'switched_off', 'wrong_number'].includes(x.outcome)).length
   const overdue = rows.reduce((s, r) => s + r.overdue, 0)
   const missing = rows.filter((r) => r.update_missing).length

@@ -146,6 +146,9 @@ r = await kus.rpc('brain_save', { p: { title: 'Social secret', body: 'x', sectio
 r = await kus.rpc('brain_save', { p: { title: 'Money', body: 'x', section: 'finance' } }); check('Finance section is Admin-only', Boolean(r.error), r)
 r = await admin.rpc('task_set_meta', { p_id: T1, p: { brain_page_id: script.id } }); check('Task links a Brain page', !r.error, r)
 // Ask Brain with the free server online: answers only with valid citations
+// (that server is retired and its functions are closed since 0024; opened here only to test the citation rule)
+const W = `public.admin_new_worker_token(), public.worker_ask_claim(text), public.worker_ask_result(text,uuid,boolean,text,uuid[])`
+sql(`grant execute on function ${W} to anon, authenticated`)
 const tok = (await admin.rpc('admin_new_worker_token')).data
 await svc.from('worker_state').upsert({ id: 1, heartbeat_at: new Date().toISOString() })
 r = await div.rpc('brain_ask', { p_q: 'demo script objections' }); check('With free server online → queued for local AI', r.data?.status === 'queued', r); const Q = r.data.id
@@ -157,6 +160,7 @@ r = await div.rpc('brain_ask', { p_q: 'demo script objections' }); const Q2 = r.
 const ctx = (await anon.rpc('worker_ask_claim', { p_token: tok })).data
 await anon.rpc('worker_ask_result', { p_token: tok, p_id: Q2, p_answered: true, p_answer: 'Offer the free demo first.', p_cited: [ctx.pages[0].id] })
 r = await div.from('brain_questions').select('status,cited_ids').eq('id', Q2).single(); check('Cited answer accepted', r.data?.status === 'answered' && r.data.cited_ids.length === 1, r.data)
+sql(`revoke execute on function ${W} from anon, authenticated; delete from app.secrets where key='worker_token'`)
 // Note taker → Brain
 r = await admin.rpc('meeting_create', { p: { title: 'Ops sync', attendees: [U.tanisha] } }); const MT = r.data
 await svc.from('meeting_notes').update({ summary: 'Agreed the demo week plan', decisions: ['Kushagra owns attendance'] }).eq('meeting_id', MT)

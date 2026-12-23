@@ -194,10 +194,10 @@ function EditLead({ lead, courses, onClose }: { lead: Lead; courses: string[]; o
   const f = (k: keyof Lead, label: string, mode?: 'numeric' | 'decimal' | 'tel' | 'email') => <Field label={label}><Input name={k} defaultValue={String(lead[k] ?? '')} inputMode={mode} /></Field>
   return (
     <Sheet title="Edit lead" onClose={onClose}>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const p = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; start(async () => { const r = await updateLead(lead.id, p); if (r?.ok) { toast(r); onClose() } else setErr(r?.message ?? '') }) }}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const all = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; const p = Object.fromEntries(Object.entries(all).filter(([k, v]) => v !== String(lead[k as keyof Lead] ?? ''))); if (!Object.keys(p).length) { onClose(); return } start(async () => { const r = await updateLead(lead.id, p); if (r?.ok) { toast(r); onClose() } else setErr(r?.message ?? '') }) }}>
         {f('full_name', 'Name')}{f('mobile', 'Mobile', 'tel')}{f('whatsapp', 'WhatsApp', 'tel')}{f('email', 'Email', 'email')}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Course"><select name="course" defaultValue={lead.course ?? ''} className={inputClass}>{courses.map((c) => <option key={c}>{c}</option>)}</select></Field>
+          <Field label="Course"><select name="course" defaultValue={lead.course ?? ''} className={inputClass}>{!courses.includes(lead.course ?? '') && <option value={lead.course ?? ''}>{lead.course ?? 'Not set'}</option>}{courses.map((c) => <option key={c}>{c}</option>)}</select></Field>
           <Field label="Source"><select name="source" defaultValue={lead.source} className={inputClass}>{SOURCES.map((c) => <option key={c}>{c}</option>)}</select></Field>
           <Field label="Priority"><select name="priority" defaultValue={lead.priority} className={inputClass}><option value="hot">Hot</option><option value="warm">Warm</option><option value="cold">Cold</option></select></Field>
           <Field label="Prefers"><select name="preferred_channel" defaultValue={lead.preferred_channel} className={inputClass}><option>Call</option><option>WhatsApp</option><option>Email</option></select></Field>

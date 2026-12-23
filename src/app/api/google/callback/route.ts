@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
-import { exchange, site } from '@/lib/google'
+import { exchange, googleProof, site } from '@/lib/google'
 import { getMe } from '@/lib/session'
 import { db } from '@/lib/supabase'
 
@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   try {
     const g = await exchange(u.searchParams.get('code') ?? '')
     if (!g.scopes.includes('calendar.events') || !g.scopes.includes('calendar.readonly')) return back('no_calendar')
-    const { error } = await (await db()).rpc('google_save', { p_email: g.email, p_scopes: g.scopes, p_enc: g.sealed })
+    const { error } = await (await db()).rpc('google_save', { p_email: g.email, p_scopes: g.scopes, p_enc: g.sealed, p_proof: googleProof() })
     if (error) return back('failed')
     return back('connected')
   } catch { return back('failed') }

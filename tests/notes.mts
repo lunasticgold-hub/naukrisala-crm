@@ -63,6 +63,8 @@ sql(`insert into storage.objects (bucket_id, name) values ('recordings', '${J}/0
 const hear = (who: string) => can(who, `select 'n=' || count(*) from storage.objects where bucket_id='recordings'`)
 check('Only people of the meeting can open the sound', hear('tanisha').includes('n=1') && hear('sneha').includes('n=1') && hear('founder').includes('n=1') && hear('divyanka').includes('n=0'), [hear('tanisha'), hear('sneha'), hear('founder'), hear('divyanka')])
 
+sql(`set session_replication_role=replica; delete from storage.objects where bucket_id='recordings' and name='${J}/0.webm'`)
+
 // ---- parts
 const audio = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=300:duration=3', '-c:a', 'libopus', '-b:a', '32k', '-f', 'webm', '-'], { maxBuffer: 1e8 })
 const put = async (c: typeof tan, job: string, i: number, ext = 'webm') => {
