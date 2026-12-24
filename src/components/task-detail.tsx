@@ -1,11 +1,11 @@
 'use client'
 
-import { AtSign, BookOpen, Check, FileText, Link2, LoaderCircle, Lock, Paperclip, Send, Sparkles, Trash2, X } from 'lucide-react'
+import { AtSign, BookOpen, Check, FileText, Link2, LoaderCircle, Lock, Paperclip, Send, Sparkles, Trash2, X, Undo2 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { browserDb } from '@/lib/browser-supabase'
-import { setTaskStatus, snoozeTask } from '@/lib/lead-actions'
+import { setTaskStatus, undoTask, snoozeTask } from '@/lib/lead-actions'
 import { chipTime, istToIso, shortWhen, taskHome, taskState, type Task } from '@/lib/leads'
 import { addComment, searchBrain, setProgress, setTaskMeta, taskDetail, type Comment } from '@/lib/workspace-actions'
 import type { BrainHit, Dept } from '@/lib/workspace'
@@ -91,7 +91,7 @@ export function TaskDetail({ id, me, people, depts, onClose }: { id: string; me:
           {!mine && boss && <button disabled={busy} onClick={() => { if (confirm('Cancel this task?')) run(() => setTaskStatus(t.id, 'cancelled', 'Cancelled'), true) }} className={button('ghost', 'sm') + ' w-full'}>Cancel task</button>}
         </div>
       ) : live && t.status === 'completed' && (mine || boss) ? (
-        <button disabled={busy} onClick={() => run(() => setTaskStatus(t.id, 'todo'))} className={button('secondary', 'sm') + ' mb-4'}>Reopen</button>
+        <button disabled={busy} onClick={() => run(() => undoTask(t.id))} className={button('secondary', 'sm') + ' mb-4'}><Undo2 size={16} /> Undo: not done</button>
       ) : null}
 
       <div className="mb-4 flex flex-wrap gap-2">

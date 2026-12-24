@@ -1,12 +1,12 @@
 'use client'
 
-import { ClipboardCheck, Plus } from 'lucide-react'
+import { ClipboardCheck, Plus, Undo2 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState, useTransition } from 'react'
 import { BOARD_COLS, type BoardTask, type Dept } from '@/lib/workspace'
 import { BoardSummary, TaskDetail } from './task-detail'
-import { resubmitTask, setTaskStatus, snoozeTask } from '@/lib/lead-actions'
+import { resubmitTask, setTaskStatus, undoTask, snoozeTask } from '@/lib/lead-actions'
 import { chipTime, dueState, isLive, isoToIst, istToIso, shortWhen, taskHome, taskState, type Task } from '@/lib/leads'
 import { Sheet, useToast } from './client'
 import { AddTask } from './lead-forms'
@@ -72,7 +72,7 @@ export function TasksView({ tasks, people, leads, me, start, board, depts, openI
           ) : groups.map(([who, list]) => (
             <section key={who} className="mb-4">
               {who && <h2 className="mb-2 flex items-center gap-2 font-semibold"><Avatar name={name[who] ?? '?'} size={28} />{name[who]} <span className="text-sm font-normal text-muted">{list.length}</span></h2>}
-              <ul className="space-y-2">{list.map((t) => <TaskRow key={t.id} t={t} busy={busy} onDone={() => setOpen(t)} onOpen={() => setDetail(t.id)} lead={lead(t)}
+              <ul className="space-y-2">{list.map((t) => <TaskRow key={t.id} t={t} busy={busy} onDone={() => setOpen(t)} onUndo={() => run(() => undoTask(t.id))} onOpen={() => setDetail(t.id)} lead={lead(t)}
                 who={t.assigner_id && t.assigner_id !== me.id ? `from ${name[t.assigner_id] ?? 'team'}` : t.source_type === 'meeting' ? 'from a meeting' : undefined} />)}</ul>
             </section>
           ))}
@@ -93,6 +93,7 @@ export function TasksView({ tasks, people, leads, me, start, board, depts, openI
                   {t.approval_status === 'sent_back' && <button onClick={() => setFix(t)} className={button('primary', 'sm')}>Edit and resend</button>}
                   {t.approval_status === 'pending' && <button disabled={busy} onClick={() => run(() => setTaskStatus(t.id, 'cancelled'))} className={button('ghost', 'sm')}>Withdraw</button>}
                   {isLive(t) && t.status === 'submitted' && !taskHome(t) && <button onClick={() => setOpen(t)} className={button('secondary', 'sm')}>Check proof</button>}
+                  {isLive(t) && t.status === 'completed' && !taskHome(t) && <button disabled={busy} onClick={() => run(() => undoTask(t.id))} aria-label={`Undo, not done: ${t.title}`} className={button('secondary', 'sm')}><Undo2 size={16} /> Undo</button>}
                 </div>
               </li>))}</ul>
           )}

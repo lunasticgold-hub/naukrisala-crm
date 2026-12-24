@@ -1,10 +1,10 @@
 'use client'
 
-import { ArrowRightLeft, ArrowUpRight, CalendarPlus, Check, ChevronLeft, ClipboardList, Copy, ListPlus, MessageCircle, MoreHorizontal, Pencil, Phone, PhoneCall, Sparkles, StickyNote, Trash2, UserRound } from 'lucide-react'
+import { ArrowRightLeft, ArrowUpRight, CalendarPlus, Check, ChevronLeft, ClipboardList, Copy, ListPlus, MessageCircle, MoreHorizontal, Pencil, Phone, PhoneCall, Sparkles, StickyNote, Trash2, UserRound, Undo2 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
-import { assignLeads, setTaskStatus, updateLead } from '@/lib/lead-actions'
+import { assignLeads, setTaskStatus, undoTask, updateLead } from '@/lib/lead-actions'
 import { ago, dueState, outcomeLabel, shortWhen, SOURCES, taskHome, type Activity, type Call, type Lead, type Task, type Template } from '@/lib/leads'
 import { dateTime, showPhone } from '@/lib/format'
 import { Sheet, useToast } from './client'
@@ -125,7 +125,8 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
           {tab === 'Tasks' && (
             <>
               <button onClick={() => setOpen('task')} className={button('secondary', 'sm') + ' mb-3'}><ListPlus size={18} /> Add task</button>
-              <ul className="space-y-2">{tasks.map((t) => <TaskRow key={t.id} t={t} who={name[t.assignee_id]} busy={busy} onDone={() => start(async () => { const r = await setTaskStatus(t.id, 'completed', 'Done from lead page'); toast(r); router.refresh() })} />)}
+              <ul className="space-y-2">{tasks.map((t) => <TaskRow key={t.id} t={t} who={name[t.assignee_id]} busy={busy} onDone={() => start(async () => { const r = await setTaskStatus(t.id, 'completed', 'Done from lead page'); toast(r); router.refresh() })}
+                onUndo={t.assignee_id === me.id || t.assigner_id === me.id || me.role !== 'caller' ? () => start(async () => { toast(await undoTask(t.id)); router.refresh() }) : undefined} />)}
                 {!tasks.length && <li className="card p-5 text-center text-sm text-muted">No tasks for this lead.</li>}</ul>
             </>
           )}
@@ -168,7 +169,7 @@ export function LeadPage({ lead, calls, tasks, acts, people, directory, template
 
 const PersonLink = ({ id, on, className, children }: { id: string; on: boolean; className: string; children: React.ReactNode }) => (on ? <Link href={`/team/${id}`} className={className}>{children}</Link> : <span className={className.replace('text-blue-text', '').replace('hover:underline', '')}>{children}</span>)
 
-export function TaskRow({ t, who, busy, onDone, onOpen, lead }: { t: Task; who?: string; busy: boolean; onDone: () => void; onOpen?: () => void; lead?: { id: string; name: string } }) {
+export function TaskRow({ t, who, busy, onDone, onUndo, onOpen, lead }: { t: Task; who?: string; busy: boolean; onDone: () => void; onUndo?: () => void; onOpen?: () => void; lead?: { id: string; name: string } }) {
   const done = t.status === 'completed' || t.status === 'cancelled'
   const due = done ? null : dueState(t.due_at); const home = taskHome(t)
   return (
@@ -185,6 +186,7 @@ export function TaskRow({ t, who, busy, onDone, onOpen, lead }: { t: Task; who?:
         </p>
         {lead && <Link href={`/leads/${lead.id}`} className="mt-1 inline-block rounded-full bg-tint px-2 py-0.5 text-xs font-semibold text-blue-text">{lead.name.replace('[Sample] ', '')}</Link>}
       </div>
+      {t.status === 'completed' && !home && onUndo && <button disabled={busy} onClick={onUndo} aria-label={`Undo, not done: ${t.title}`} className={button('secondary', 'sm') + ' shrink-0'}><Undo2 size={16} /> Undo</button>}
     </li>
   )
 }

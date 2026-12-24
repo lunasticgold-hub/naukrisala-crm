@@ -118,6 +118,11 @@ export async function setTaskStatus(id: string, status: TaskStatus, text?: strin
   if (error) return err(error)
   refresh(); return ok(status === 'completed' ? 'Done.' : 'Task updated.')
 }
+export async function undoTask(id: string): Promise<R> {
+  const { data, error } = await (await db()).rpc('task_undo', { p_id: id })
+  if (error) return err(error)
+  refresh(); return ok(data === 'submitted' ? 'Not done any more. The proof is waiting for review again.' : 'Marked not done. It is back in the open tasks.')
+}
 export async function snoozeTask(id: string, until: string): Promise<R> {
   const { error } = await (await db()).rpc('task_snooze', { p_id: id, p_until: until })
   if (error) return err(error)

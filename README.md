@@ -124,6 +124,7 @@ Nothing needs a server of our own. If the free AI is down or a limit is full, re
 - Owner = a Member. Production approval = Manager. Final approval = Admin. Drafts and unsubmitted files are visible to the owner only. Submissions are fixed versions; approvals and comments belong to one version.
 - Files: private bucket `content`, 50 MB each (free storage limit), uploaded in 6 MB pieces (`tus-js-client`, MIT) and opened by two-hour links. Free storage is 1 GB for everything: Library shows the use, Admin can remove old versions of published posts there.
 - Nothing is posted by the CRM. Reminders: `app.content_tick`, every 10 minutes, once per event (`app.content_notices`).
+- Undo a finished task (migration 0026): `task_undo` puts back the status and progress kept in `tasks.done_from`. Test: `node tests/undo.mts` after `tests/workspace.mjs`.
 - Reels (migration 0025): two covers (`content_media.pos` 1 and 2, `content_versions.covers`), one chosen by either reviewer with `content_cover_pick`; video at least 1080 wide, hashtags required, and an optional link to the full-quality file (`fields.master_url`) because storage takes 50 MB per file.
 - Tests: `node tests/content.mts` after `tests/workspace.mjs`.
 
