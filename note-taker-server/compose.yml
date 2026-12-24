@@ -1,0 +1,45 @@
+# "NaukriSala Notes": three small programs. Nothing here can write sound to a disk:
+# every container is read-only, its scratch space is memory (tmpfs), swap and crash dumps are off, and there are no volumes.
+# No port is opened: the helper calls the CRM, nobody calls the server.
+x-locked: &locked
+  read_only: true
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  ulimits: { core: 0 }
+  logging: { driver: json-file, options: { max-size: 5m, max-file: "2" } }
+services:
+  bot:
+    <<: *locked
+    build: { context: ., dockerfile: agent/Dockerfile }
+    environment:
+      CRM_URL: ${CRM_URL:?put it in .env}
+      CRM_KEY: ${CRM_KEY:?put it in .env}
+      NOTE_TAKER_KEY: ${NOTE_TAKER_KEY:?put it in .env}
+    tmpfs: ["/tmp:size=1g,mode=1777", "/app/storage:size=64m,mode=1777"]
+    shm_size: 1g
+    mem_limit: 4g
+    memswap_limit: 4g
+    init: true
+    networks: [inside, outside]
+    depends_on: [redis, stt]
+  stt:
+    <<: *locked
+    build: { context: ., dockerfile: stt/Dockerfile }
+    environment: { STT_THREADS: "${STT_THREADS:-2}" }
+    tmpfs: ["/tmp:size=16m"]
+    mem_limit: 4g
+    memswap_limit: 4g
+    networks: [inside]
+  redis:
+    <<: *locked
+    image: redis:7.4-alpine
+    user: redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs: ["/data:size=16m"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    networks: [inside]
+networks:
+  inside: { internal: true }
+  outside: {}

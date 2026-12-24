@@ -109,7 +109,15 @@ Nothing needs a server of our own. If the free AI is down or a limit is full, re
 - Free speech recognition mishears words, more so in Hindi/Hinglish, and does not show who spoke. Every task quotes the exact line; an unclear owner or deadline is marked "Needs Admin confirmation"; nothing goes live without approval.
 - No bot joins Google Meet, Zoom or Teams. **Record** in the CRM (a laptop can capture the meeting tab's sound) or **upload** the recording/transcript.
 
-## Meetings, recording, notes (Groq, no server)
+## AI note taker ("NaukriSala Notes")
+
+- Joins the Google Meets in the Admin's connected calendar 1 minute before the start, listens, sends only text. Nothing is recorded; the database refuses sound (`0031`). Server, setup and limits: [note-taker-server/README.md](note-taker-server/README.md).
+- Calendar: every 3 minutes the database wakes `/api/notes/calendar` (one-time key). Vercel's free cron runs once a day, so `pg_cron` does it.
+- Database: `0030_ai_note_taker.sql` (`note_bot_runs`, `note_bot_lines`, `note_bot_sync` for the server). Off until Settings → Note taker → **Switch on**.
+- After the meeting the text goes through the notes step below; tasks wait in the Review Queue.
+- Tests: `node tests/note-bot.mts` (local stack; start the app with the `GOOGLE_*` stand-ins named in that file).
+
+## Notes from a transcript (Groq). Recording by hand is switched off since `0031`
 
 - The browser records in 10-minute parts (Opus, 32 kbps) and saves each part to the private bucket `recordings` while the meeting runs. Uploaded files are cut into the same parts inside the browser (`mediabunny`, MPL-2.0); video never leaves the device.
 - After **Stop**, the database wakes `/api/notes/run` once a minute while a job waits (one-time key, `app.notes_tick`). `src/lib/notes-run.ts` takes one small step at a time: each part → Groq Whisper, then the notes → a Groq chat model, then the result. Every step is saved. On "limit reached" it tries the next free model, then waits as long as Groq says.

@@ -29,25 +29,33 @@ async function accessToken() {
   const { data } = await (await db()).rpc('google_get')
   const g = data as { enc: string; email: string; scopes: string } | null
   if (!g) throw new Error('Google is not connected. Connect it in Settings → Note taker.')
-  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!, refresh_token: open(g.enc), grant_type: 'refresh_token' }) })
+  return { token: await refresh(open(g.enc)), email: g.email, scopes: g.scopes }
+}
+async function refresh(token: string) {
+  const r = await fetch(process.env.GOOGLE_TOKEN_URL ?? 'https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!, refresh_token: token, grant_type: 'refresh_token' }) })
   const b = await r.json()
   if (!r.ok) throw new Error(b.error === 'invalid_grant' ? 'Google access expired or was removed. Connect Google again in Settings → Note taker.' : `Google: ${b.error}`)
-  return { token: String(b.access_token), email: g.email, scopes: g.scopes }
+  return String(b.access_token)
 }
 
-export type CalEvent = { id: string; title: string; start: string; end: string; link: string | null; platform: string; attendees: string[]; organiser: boolean }
+export type CalEvent = { id: string; series?: string | null; title: string; start: string; end: string; link: string | null; platform: string; attendees: string[]; organiser: boolean }
 export async function upcomingEvents(days = 7): Promise<CalEvent[]> {
   const { token } = await accessToken()
-  const q = new URLSearchParams({ timeMin: new Date(Date.now() - 3600e3).toISOString(), timeMax: new Date(Date.now() + days * 864e5).toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '50' })
-  const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${q}`, { headers: { authorization: `Bearer ${token}` }, cache: 'no-store' })
+  return readEvents(token, new Date(Date.now() + days * 864e5))
+}
+/** The same, for the note taker's calendar check: nobody is signed in, so the encrypted token is handed in. */
+export async function sealedEvents(enc: string, to: Date) { return readEvents(await refresh(open(enc)), to) }
+async function readEvents(token: string, to: Date): Promise<CalEvent[]> {
+  const q = new URLSearchParams({ timeMin: new Date(Date.now() - 3600e3).toISOString(), timeMax: to.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '50' })
+  const r = await fetch(`${process.env.GOOGLE_API_URL ?? 'https://www.googleapis.com'}/calendar/v3/calendars/primary/events?${q}`, { headers: { authorization: `Bearer ${token}` }, cache: 'no-store' })
   const b = await r.json()
   if (!r.ok) throw new Error(`Google Calendar: ${b?.error?.message ?? r.status}`)
-  type GEvent = { id: string; status?: string; summary?: string; start?: { dateTime?: string }; end?: { dateTime?: string }; hangoutLink?: string; location?: string; description?: string
+  type GEvent = { id: string; recurringEventId?: string; status?: string; summary?: string; start?: { dateTime?: string }; end?: { dateTime?: string }; hangoutLink?: string; location?: string; description?: string
     conferenceData?: { entryPoints?: { entryPointType: string; uri: string }[] }; attendees?: { email: string; self?: boolean; responseStatus?: string }[]; organizer?: { self?: boolean } }
   return ((b.items ?? []) as GEvent[]).filter((e) => e.status !== 'cancelled' && e.start?.dateTime && !e.attendees?.some((a) => a.self && a.responseStatus === 'declined')).map((e) => {
     const link = e.hangoutLink ?? e.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri ?? (`${e.location ?? ''} ${e.description ?? ''}`.match(/https:\/\/[^\s"<>]*(zoom\.us|teams\.microsoft|teams\.live|meet\.google|sslip\.io|meet\.jit)[^\s"<>]*/i)?.[0] ?? null)
-    return { id: e.id, title: e.summary ?? '(no title)', start: e.start!.dateTime!, end: e.end?.dateTime ?? e.start!.dateTime!, link,
+    return { id: e.id, series: e.recurringEventId ?? null, title: e.summary ?? '(no title)', start: e.start!.dateTime!, end: e.end?.dateTime ?? e.start!.dateTime!, link,
       platform: !link ? 'in_person' : /meet\.google/.test(link) ? 'google_meet' : /zoom\./.test(link) ? 'zoom' : /teams\./.test(link) ? 'teams' : /sslip\.io|jit/.test(link) ? 'jitsi' : 'other',
       attendees: (e.attendees ?? []).filter((a) => !a.self).map((a) => a.email.toLowerCase()), organiser: Boolean(e.organizer?.self) }
   })

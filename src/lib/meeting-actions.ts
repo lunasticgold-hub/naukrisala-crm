@@ -1,7 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireAdmin } from './session'
+import { OPEN, type Line, type Run } from './note-bot'
+import { getMe, requireAdmin } from './session'
 import { db } from './supabase'
 import type { Result } from './types'
 
@@ -14,16 +15,24 @@ function err(e: { code?: string; message: string; hint?: string }): R {
 const refresh = (id?: string) => { revalidatePath('/meetings'); if (id) revalidatePath(`/meetings/${id}`) }
 
 export async function createMeeting(p: Record<string, unknown>): Promise<R> {
-  const { data, error } = await (await db()).rpc('meeting_create', { p })
+  const c = await db(), { data, error } = await c.rpc('meeting_create', { p })
   if (error) return err(error)
-  refresh(); return { ok: true, message: 'Meeting added.', id: data as string }
+  const id = data as string; refresh()
+  // A Google Meet link: the note taker goes now, or is booked for later. If it cannot, the meeting is still saved and the reason is said.
+  if (p.send === true) {
+    const later = Boolean(p.starts_at) && new Date(String(p.starts_at)).getTime() > Date.now() + 90_000
+    const { error: e } = later ? await c.rpc('meeting_add_bot', { p_id: id, p_scope: 'this' }) : await c.rpc('note_bot_send', { p_meeting: id })
+    if (e) return { ok: true, message: `Meeting added, but the note taker is not coming: ${err(e).message}`, id }
+    return { ok: true, message: later ? 'Meeting added. The note taker will join by itself.' : 'The note taker is on its way. Admit “NaukriSala Notes” when Google Meet asks.', id }
+  }
+  return { ok: true, message: 'Meeting added.', id }
 }
 export async function removeNoteTaker(id: string, scope: 'this' | 'series' | 'all', keep: boolean, reason: string): Promise<R> {
   const { data, error } = await (await db()).rpc('meeting_remove_bot', { p_id: id, p_scope: scope, p_keep: keep, p_reason: reason || null })
   if (error) return err(error)
   const d = data as { live: boolean; future: number }
   refresh(id)
-  return { ok: true, message: scope === 'all' ? 'Note taker paused for all meetings.' : d.live ? (keep ? 'Note taker removed. Notes kept up to now.' : 'Note taker removed. Recording discarded.') : scope === 'series' ? `Removed from this and ${d.future} future meetings.` : 'Note taker will not join this meeting.' }
+  return { ok: true, message: scope === 'all' ? 'Note taker paused for all meetings.' : d.live ? (keep ? 'The note taker is leaving. Notes are made from what it heard so far.' : 'Note taker removed. Nothing was kept.') : scope === 'series' ? `Removed from this and ${d.future} future meetings.` : 'Note taker will not join this meeting.' }
 }
 export async function addNoteTaker(id: string, scope: 'this' | 'series' | 'all'): Promise<R> {
   const { error } = await (await db()).rpc('meeting_add_bot', { p_id: id, p_scope: scope })
@@ -51,4 +60,37 @@ export async function saveNoteTaker(p: Record<string, unknown>): Promise<R> {
   const { error } = await (await db()).rpc('note_taker_save', { p })
   if (error) return err(error)
   revalidatePath('/settings/note-taker'); refresh(); return { ok: true, message: 'Note taker settings saved.' }
+}
+
+// ---- "NaukriSala Notes", the AI participant
+export async function sendNoteTaker(id: string): Promise<R> {
+  const { error } = await (await db()).rpc('note_bot_send', { p_meeting: id })
+  if (error) return err(error)
+  refresh(id); return { ok: true, message: 'The note taker is on its way. Admit “NaukriSala Notes” when Google Meet asks.', id }
+}
+/** What the meeting page asks for every few seconds while the note taker is at work. */
+export async function noteLive(id: string) {
+  await getMe()
+  const c = await db()
+  const { data: run } = await c.from('note_bot_runs').select('id, state, why, join_at, until, partial, left_n, lost, timeline').eq('meeting_id', id).order('created_at', { ascending: false }).limit(1).maybeSingle<Run>()
+  const { data: lines } = run && OPEN.includes(run.state) ? await c.from('note_bot_lines').select('id, speaker, text, start_s, end_s, unclear').eq('run_id', run.id).order('start_s').limit(3000).returns<Line[]>() : { data: [] }
+  return { run, lines: lines ?? [] }
+}
+export async function noteKey(): Promise<R> {
+  await requireAdmin()
+  const { data, error } = await (await db()).rpc('note_bot_key_new')
+  if (error) return err(error)
+  revalidatePath('/settings/note-taker'); return { ok: true, message: 'New key made. The old one stopped working.', data }
+}
+export async function noteSwitch(on: boolean): Promise<R> {
+  await requireAdmin()
+  const { error } = await (await db()).rpc('note_bot_switch', { p_on: on })
+  if (error) return err(error)
+  revalidatePath('/settings/note-taker'); refresh(); return { ok: true, message: on ? 'The note taker is on. It joins the Google Meets in your calendar.' : 'The note taker is off.' }
+}
+export async function noteCheck(): Promise<R> {
+  await requireAdmin()
+  const { error } = await (await db()).rpc('note_bot_check')
+  if (error) return err(error)
+  return { ok: true, message: 'Check asked for. The answer shows here in about a minute.' }
 }

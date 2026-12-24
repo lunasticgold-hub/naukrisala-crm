@@ -1,6 +1,6 @@
 'use client'
 
-import { BookOpen, Check, ChevronLeft, Download, Mail, Mic, Pencil, Play, Plus, Printer, Search, Trash2, Upload, UserPlus } from 'lucide-react'
+import { BookOpen, Check, ChevronLeft, Download, Mail, Pencil, Play, Plus, Printer, Search, Trash2, Upload, UserPlus } from 'lucide-react'
 import { meetingToBrain } from '@/lib/workspace-actions'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -12,7 +12,9 @@ import { BOT, PLATFORM, parseTranscript, stamp, type Attendee, type Meeting, typ
 import { Sheet, useToast } from './client'
 import { AddTask } from './lead-forms'
 import { BotChip, NotConnected, RemoveSheet } from './meeting-bits'
-import { JobStatus, RecordSheet, UploadSheet } from './meeting-capture'
+import { JobStatus, UploadSheet } from './meeting-capture'
+import { NoteBot } from './note-bot'
+import { isMeet, type BotState, type Run } from '@/lib/note-bot'
 import { playUrls, sendNotesGmail } from '@/lib/free-actions'
 import { TaskState } from './tasks-view'
 import { Avatar, button, Empty, inputClass } from './ui'
@@ -22,9 +24,9 @@ type Me = { id: string; role: string; name: string; email: string }
 type Email = { id: number; sent_by_name: string | null; subject: string; recipients: string[]; content: Record<string, unknown>; method: string; status: string; error: string | null; created_at: string }
 const TABS = ['Summary', 'Tasks', 'Transcript', 'Recording'] as const
 
-export function MeetingPage({ m, attendees, notes, tasks, emails, settings, people, lead, me, site, jobs, google, aiReady }: { m: Meeting; attendees: Attendee[]; notes: Notes | null; tasks: Task[]; emails: Email[]; settings: NoteTaker; people: Person[]; lead: { id: string; full_name: string } | null; me: Me; site: string; jobs: Parameters<typeof JobStatus>[0]['initial']; google: boolean; aiReady: boolean }) {
+export function MeetingPage({ bot, visit, m, attendees, notes, tasks, emails, settings, people, lead, me, site, jobs, google, aiReady }: { bot: BotState; visit: Run | null; m: Meeting; attendees: Attendee[]; notes: Notes | null; tasks: Task[]; emails: Email[]; settings: NoteTaker; people: Person[]; lead: { id: string; full_name: string } | null; me: Me; site: string; jobs: Parameters<typeof JobStatus>[0]['initial']; google: boolean; aiReady: boolean }) {
   const router = useRouter(); const toast = useToast(); const [busy, go] = useTransition()
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Summary'); const [sheet, setSheet] = useState<'' | 'remove' | 'send' | 'edit' | 'task' | 'record' | 'upload'>(''); const [audio, setAudio] = useState<string[]>([]); const [playing, setPlaying] = useState(0)
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Summary'); const [sheet, setSheet] = useState<'' | 'remove' | 'send' | 'edit' | 'task' | 'upload'>(''); const [audio, setAudio] = useState<string[]>([]); const [playing, setPlaying] = useState(0)
   const admin = me.role === 'admin'; const organiser = m.organiser_id === me.id
   const canEdit = admin || (me.role === 'manager' && organiser)
   const canRemove = admin || (me.role === 'manager' && organiser && settings.manager_remove)
@@ -43,23 +45,22 @@ export function MeetingPage({ m, attendees, notes, tasks, emails, settings, peop
     <div className="pb-28 sm:pb-6">
       <Link href="/meetings" className="-ml-2 mb-1 inline-flex h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-blue-text print:hidden"><ChevronLeft size={18} /> Meetings</Link>
       <header className="mb-4">
-        <div className="flex flex-wrap items-start gap-2"><h1 className="mr-auto break-words text-[22px] font-bold tracking-tight sm:text-2xl">{m.title}</h1><BotChip m={m} /></div>
+        <div className="flex flex-wrap items-start gap-2"><h1 className="mr-auto break-words text-[22px] font-bold tracking-tight sm:text-2xl">{m.title}</h1><BotChip m={m} on={bot.on} /></div>
         <p className="mt-1 text-sm text-muted">{m.starts_at && shortWhen(m.starts_at)} · {PLATFORM[m.platform]}{m.ends_at && m.starts_at && ` · ${Math.round((+new Date(m.ends_at) - +new Date(m.starts_at)) / 60000)} min`}{m.visibility === 'admin_only' && ' · Admin only'}
           {m.link && <> · <a href={m.link} target="_blank" rel="noreferrer" className="font-medium text-blue-text underline">Open meeting link</a></>}</p>
-        {m.partial_at && <p className="mt-2 rounded-lg bg-warn-bg p-2 text-sm font-semibold text-warn">Partial — note taker removed at {new Date(m.partial_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}{m.discarded_at && '. Recording and notes were discarded.'}</p>}
+        {m.partial_at && <p className="mt-2 rounded-lg bg-warn-bg p-2 text-sm font-semibold text-warn">Part of the meeting only: the note taker left at {new Date(m.partial_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}{m.discarded_at && '. The notes were thrown away.'}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-1.5">{attendees.map((a) => <span key={a.id} className="inline-flex items-center gap-1.5 rounded-full border border-line py-0.5 pl-0.5 pr-2.5 text-sm">{<Avatar name={a.display_name} size={24} />}{a.user_id && (me.role !== 'caller' || a.user_id === me.id) ? <Link href={`/team/${a.user_id}`} className="hover:underline">{a.display_name}</Link> : a.display_name}{a.is_external && <span className="text-xs text-muted">(guest)</span>}</span>)}
           {lead && <Link href={`/leads/${lead.id}`} className="rounded-full bg-tint px-2.5 py-1 text-sm font-semibold text-blue-text">Lead: {lead.full_name.replace('[Sample] ', '')}</Link>}</div>
       </header>
       {!aiReady && <NotConnected admin={admin} />}
-      {['google_meet', 'zoom', 'teams', 'other'].includes(m.platform) && canRecord && <p className="mb-4 rounded-lg bg-tint p-3 text-sm">For {PLATFORM[m.platform]}, no bot joins the call. <b>Tap Record</b> when it starts (on a laptop you can record the meeting tab’s sound), or <b>upload</b> the recording or transcript after. Notes and tasks are created automatically.</p>}
+      <NoteBot m={m} first={visit} bot={bot} canSend={canRemove} admin={admin} onRemove={canRemove ? () => setSheet('remove') : null} />
       <JobStatus meeting={m.id} initial={jobs} canRecord={canRecord} />
 
       <div className="fixed inset-x-0 bottom-16 z-20 flex gap-2 overflow-x-auto border-t border-line bg-surface p-3 sm:static sm:mb-4 sm:flex-wrap sm:border-0 sm:bg-transparent sm:p-0 print:hidden">
-        {canRemove && upcoming && (['will_join', 'joining', 'waiting_admit', 'recording'].includes(m.bot_status)
-          ? <button onClick={() => setSheet('remove')} className={button(live ? 'danger' : 'secondary', 'sm') + ' shrink-0'}>Remove Note Taker</button>
-          : ['removed', 'skipped'].includes(m.bot_status) && <button disabled={busy} onClick={() => run(() => addNoteTaker(m.id, 'this'))} className={button('secondary', 'sm') + ' shrink-0'}><UserPlus size={16} /> Add Note Taker</button>)}
-        {canRecord && m.bot_status !== 'removed' && !settings.paused && <button onClick={() => setSheet('record')} className={button('danger', 'sm') + ' shrink-0'}><Mic size={16} /> Record</button>}
-        {canRecord && <button onClick={() => setSheet('upload')} className={button('secondary', 'sm') + ' shrink-0'}><Upload size={16} /> Upload</button>}
+        {bot.on && canRemove && upcoming && !live && (m.bot_status === 'will_join'
+          ? <button onClick={() => setSheet('remove')} className={button('secondary', 'sm') + ' shrink-0'}>Skip note taker</button>
+          : isMeet(m.link) && ['removed', 'skipped'].includes(m.bot_status) && <button disabled={busy} onClick={() => run(() => addNoteTaker(m.id, 'this'))} className={button('secondary', 'sm') + ' shrink-0'}><UserPlus size={16} /> Add Note Taker</button>)}
+        {canRecord && <button onClick={() => setSheet('upload')} className={button('secondary', 'sm') + ' shrink-0'}><Upload size={16} /> Add transcript</button>}
         {canSend && ready && <button onClick={() => setSheet('send')} className={button('primary', 'sm') + ' shrink-0'}><Mail size={16} /> Send Notes by Email</button>}
         {canEdit && <button onClick={() => setSheet('edit')} className={button('secondary', 'sm') + ' shrink-0'}><Pencil size={16} /> {ready ? 'Edit notes' : 'Add notes'}</button>}
         <button onClick={() => setSheet('task')} className={button('secondary', 'sm') + ' shrink-0'}><Plus size={16} /> Action item</button>
@@ -69,7 +70,7 @@ export function MeetingPage({ m, attendees, notes, tasks, emails, settings, peop
       </div>
 
       <div role="tablist" className="mb-4 grid grid-cols-4 gap-1 rounded-xl bg-line/50 p-1 lg:hidden print:hidden">
-        {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-10 rounded-lg text-sm font-semibold ${tab === t ? 'bg-surface shadow-card' : 'text-muted'}`}>{t}{t === 'Tasks' && tasks.length > 0 && ` ${tasks.length}`}</button>)}
+        {TABS.filter((t) => t !== 'Recording' || m.recording_url).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-10 rounded-lg text-sm font-semibold ${tab === t ? 'bg-surface shadow-card' : 'text-muted'}`}>{t}{t === 'Tasks' && tasks.length > 0 && ` ${tasks.length}`}</button>)}
       </div>
       <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
         <section className={`${tab === 'Summary' ? '' : 'max-lg:hidden'} print:block`}><SummaryBlock n={n} processing={m.status === 'processing'} /></section>
@@ -88,7 +89,7 @@ export function MeetingPage({ m, attendees, notes, tasks, emails, settings, peop
           {admin && tasks.filter((t) => t.approval_status === 'pending').length > 1 && <button disabled={busy} onClick={() => run(() => reviewTasks(tasks.filter((t) => t.approval_status === 'pending').map((t) => t.id), 'approve'))} className={button('primary', 'sm') + ' mt-3'}>Approve all from this meeting</button>}
         </section>
         <section className={`${tab === 'Transcript' ? '' : 'max-lg:hidden'} lg:col-span-2`}><Transcript m={m} segs={n.transcript} canEdit={canEdit} /></section>
-        <section className={`${tab === 'Recording' ? '' : 'max-lg:hidden'} lg:col-span-2 print:hidden`}>
+        {m.recording_url && <section className={`${tab === 'Recording' ? '' : 'max-lg:hidden'} lg:col-span-2 print:hidden`}>
           <h2 className="mb-2 text-lg font-semibold">Recording</h2>
           {m.recording_url ? (audio.length ? <div>
               <audio key={playing} controls autoPlay src={audio[playing]} onEnded={() => setPlaying((i) => (i + 1 < audio.length ? i + 1 : i))} className="w-full" />
@@ -97,7 +98,7 @@ export function MeetingPage({ m, attendees, notes, tasks, emails, settings, peop
             : <p className="card p-4 text-sm text-muted">{m.discarded_at ? 'The recording was deleted. Only a note in the deletion log remains.' : 'No recording stored for this meeting.'}</p>}
           <p className="mt-2 text-xs text-muted">Recordings are deleted automatically after {settings.retention_days ?? 180} days, or sooner (oldest first) if the free storage fills up.</p>
           {admin && m.recording_url && <button disabled={busy} onClick={() => { if (confirm('Delete the recording? Notes and transcript stay.')) run(() => deleteMeeting(m.id, 'recording')) }} className={button('ghost', 'sm') + ' mt-2 text-bad'}><Trash2 size={16} /> Delete recording</button>}
-        </section>
+        </section>}
       </div>
       {emails.length > 0 && (
         <section className="mt-6 print:hidden"><h2 className="mb-2 text-lg font-semibold">Send log</h2>
@@ -111,7 +112,6 @@ export function MeetingPage({ m, attendees, notes, tasks, emails, settings, peop
       {sheet === 'edit' && <EditNotes m={m} n={n} onClose={() => setSheet('')} />}
       {sheet === 'task' && <AddTask people={people} meetingId={m.id} meId={me.id} meRole={me.role} adminName={adminName} onClose={() => setSheet('')} />}
       {sheet === 'send' && <SendNotes m={m} n={n} tasks={tasks} attendees={attendees} people={people} settings={settings} me={me} site={site} google={google} onClose={() => setSheet('')} />}
-      {sheet === 'record' && <RecordSheet meeting={m.id} onClose={() => setSheet('')} />}
       {sheet === 'upload' && <UploadSheet meeting={m.id} onClose={() => setSheet('')} />}
     </div>
   )

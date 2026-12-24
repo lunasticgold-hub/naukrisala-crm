@@ -43,5 +43,5 @@ export async function proxy(request: NextRequest) {
   return pathname === '/login' || pathname === '/signup' || pathname === '/setup' ? go('/') : response
 }
 
-// Website forms post to /api/leads, and the database wakes /api/notes/run, without a login (their keys are checked in the database). The offline page and service worker must load signed out.
-export const config = { matcher: ['/((?!_next/static|_next/image|api/leads|api/notes/run|sw\\.js|offline\\.html|manifest\\.webmanifest|.*\\.(?:png|svg|ico|webmanifest)$).*)'] }
+// Website forms post to /api/leads, and the database wakes /api/notes/run and /api/notes/calendar, without a login (their keys are checked in the database). The offline page and service worker must load signed out.
+export const config = { matcher: ['/((?!_next/static|_next/image|api/leads|api/notes/run|api/notes/calendar|sw\\.js|offline\\.html|manifest\\.webmanifest|.*\\.(?:png|svg|ico|webmanifest)$).*)'] }

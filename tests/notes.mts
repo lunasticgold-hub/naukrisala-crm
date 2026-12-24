@@ -40,6 +40,7 @@ const admin = await as('founder@test.naukrisala.in'), tan = await as(L('tanisha'
 const U = Object.fromEntries((await admin.from('users').select('id,email')).data!.map((u) => [u.email.split('@')[0], u.id]))
 const token = createHash('sha256').update('naukrisala-ai:local-test-key').digest('hex')
 sql(`delete from app.secrets where key='ai_server'`)
+sql(`update app_settings set value = value || '{"no_sound":false}' where key='note_taker'`) // the old recording path is switched off for everyone; its rules are still tested
 const meet = async (title: string, vis = 'attendees') => { const x = await tan.rpc('meeting_create', { p: { title, platform: 'google_meet', attendees: [U.sneha], starts_at: new Date().toISOString(), visibility: vis } }); if (x.error) throw new Error(x.error.message); return x.data as string }
 const M0 = await meet('Before AI'); check('Without the AI key: says so', (await tan.rpc('meeting_job_create', { p_meeting: M0, p_source: 'recorder' })).error?.message.includes('Brain AI') && (await tan.rpc('notes_ready')).data === false && sql(`select bot_status from meetings where id='${M0}'`) === 'not_connected')
 await (async () => { // the app's own secret: same derivation as the server (groq + claude test keys)
@@ -62,6 +63,8 @@ check('No made-up folder', /row-level/.test(can('tanisha', ins(`x/0.webm`))) && 
 sql(`insert into storage.objects (bucket_id, name) values ('recordings', '${J}/0.webm')`)
 const hear = (who: string) => can(who, `select 'n=' || count(*) from storage.objects where bucket_id='recordings'`)
 check('Only people of the meeting can open the sound', hear('tanisha').includes('n=1') && hear('sneha').includes('n=1') && hear('founder').includes('n=1') && hear('divyanka').includes('n=0'), [hear('tanisha'), hear('sneha'), hear('founder'), hear('divyanka')])
+
+sql(`set session_replication_role=replica; delete from storage.objects where bucket_id='recordings' and name='${J}/0.webm'`)
 
 // ---- parts
 const audio = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=300:duration=3', '-c:a', 'libopus', '-b:a', '32k', '-f', 'webm', '-'], { maxBuffer: 1e8 })
