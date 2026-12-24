@@ -158,6 +158,8 @@ const ctx = (await anon.rpc('worker_ask_claim', { p_token: tok })).data
 await anon.rpc('worker_ask_result', { p_token: tok, p_id: Q2, p_answered: true, p_answer: 'Offer the free demo first.', p_cited: [ctx.pages[0].id] })
 r = await div.from('brain_questions').select('status,cited_ids').eq('id', Q2).single(); check('Cited answer accepted', r.data?.status === 'answered' && r.data.cited_ids.length === 1, r.data)
 // Note taker → Brain
+{ const ev = { event_id: 'ev-1', title: 'From Google Calendar', link: 'https://meet.google.com/abc-defg-hij', platform: 'google_meet', starts_at: new Date(Date.now() + 864e5).toISOString(), team_emails: ['tanisha@login.naukrisala-crm.in'], emails: [] }
+  r = await admin.rpc('meeting_from_calendar', { p: ev }); const twice = await admin.rpc('meeting_from_calendar', { p: ev }); check('A Google Calendar event becomes one meeting, with the team member in it', !r.error && r.data === twice.data && sql(`select count(*) from meeting_attendees where meeting_id='${r.data}'`) === '2', r); await admin.rpc('meeting_delete', { p_id: r.data, p_what: 'meeting' }) }
 r = await admin.rpc('meeting_create', { p: { title: 'Ops sync', attendees: [U.tanisha] } }); const MT = r.data
 await svc.from('meeting_notes').update({ summary: 'Agreed the demo week plan', decisions: ['Kushagra owns attendance'] }).eq('meeting_id', MT)
 r = await admin.rpc('brain_from_meeting', { p_meeting: MT }); check('Meeting notes saved to Brain in one tap', typeof r.data === 'string', r)
