@@ -28,7 +28,7 @@ export async function deleteContent(id: string): Promise<R> { return run('conten
 export async function saveDraft(id: string, rev: number, fields: Fields): Promise<R> { return run('content_draft_save', { p_id: id, p_rev: rev, p_fields: fields }, 'Draft saved.') }
 export async function draftProblems(id: string): Promise<string[] | null> { const r = await run('content_check_draft', { p_id: id }, ''); return r?.ok ? (r.data as string[]) : null }
 export async function submitContent(id: string, base: number, rev: number): Promise<R> { return run('content_submit', { p_id: id, p_base: base, p_rev: rev }, 'Submitted. Tanisha and Abhigyan are told.', id) }
-export async function beginUpload(id: string, kind: string, name: string, mime: string, bytes: number): Promise<R> { return run('content_media_begin', { p_id: id, p_kind: kind, p_name: name, p_mime: mime, p_bytes: bytes }, '') }
+export async function beginUpload(id: string, kind: string, name: string, mime: string, bytes: number, slot = 1): Promise<R> { return run('content_media_begin', { p_id: id, p_kind: kind, p_name: name, p_mime: mime, p_bytes: bytes, p_slot: slot }, '') }
 export async function finishUpload(media: string, w: number | null, h: number | null, s: number | null, id: string): Promise<R> { const r = await run('content_media_done', { p_media: media, p_width: w, p_height: h, p_seconds: s }, 'Uploaded.', id); return r?.ok && r.data ? { ok: false, message: String(r.data) } : r }
 export async function removeMedia(media: string, id: string): Promise<R> { return run('content_media_remove', { p_media: media }, 'Removed from the draft.', id) }
 export async function orderMedia(id: string, ids: string[]): Promise<R> { return run('content_media_order', { p_id: id, p_ids: ids }, 'Order saved.', id) }
@@ -37,6 +37,7 @@ export async function addContentComment(p: { key: string; id: string; n: number;
 }
 export async function setContentComment(comment: string, p: { fixed?: boolean; must_fix?: boolean }, id: string): Promise<R> { return run('content_comment_set', { p_comment: comment, p }, 'Saved.', id) }
 export async function setCheck(id: string, n: number, key: string, value: string): Promise<R> { return run('content_check_set', { p_id: id, p_n: n, p_key: key, p_value: value }, 'Saved.', id) }
+export async function pickCover(id: string, n: number, cover: string): Promise<R> { return run('content_cover_pick', { p_id: id, p_n: n, p_cover: cover }, 'Cover chosen.', id) }
 export async function requestChanges(id: string, n: number, note: string): Promise<R> { return run('content_request_changes', { p_id: id, p_n: n, p_note: note }, 'Changes requested. They get one notification.', id) }
 export async function approveContent(id: string, n: number, stage: 'production' | 'final'): Promise<R> { return run('content_approve', { p_id: id, p_n: n, p_stage: stage }, stage === 'final' ? 'Final approval recorded.' : 'Production approved.', id) }
 export async function scheduleContent(id: string, n: number, at: string | null): Promise<R> { return run('content_schedule', { p_id: id, p_n: n, p_at: at }, at ? 'Posting time saved. You post it by hand.' : 'Posting time removed.', id) }

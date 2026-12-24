@@ -8,9 +8,9 @@ export type Item = {
   published_platform: string | null; published_url: string | null; published_at: string | null; published_version: number | null; created_at: string; updated_at: string
 }
 export type Source = { claim: string; reference: string; credit: string }
-export type Fields = { hook: string; script: string; ending: string; design: string; caption: string; hashtags: string[]; cta: string; cta_url: string; sources: Source[]; no_facts: boolean; visual: string; note: string; project_url: string }
+export type Fields = { hook: string; script: string; ending: string; design: string; caption: string; hashtags: string[]; cta: string; cta_url: string; sources: Source[]; no_facts: boolean; visual: string; note: string; project_url: string; master_url: string }
 export type Media = { id: string; item_id: string; kind: 'video' | 'image' | 'cover'; path: string; name: string; mime: string; bytes: number; width: number | null; height: number | null; seconds: number | null; pos: number; status: 'uploading' | 'ready' | 'removed'; in_draft: boolean; submitted: boolean }
-export type Version = { item_id: string; n: number; fields: Fields; media: string[]; cover: string | null; submitted_by: string | null; submitted_at: string; changes_by: string | null; changes_at: string | null; changes_note: string | null; production_by: string | null; production_at: string | null; final_by: string | null; final_at: string | null }
+export type Version = { item_id: string; n: number; fields: Fields; media: string[]; covers: string[]; cover: string | null; cover_by: string | null; cover_at: string | null; submitted_by: string | null; submitted_at: string; changes_by: string | null; changes_at: string | null; changes_note: string | null; production_by: string | null; production_at: string | null; final_by: string | null; final_at: string | null }
 export type CComment = { id: string; n: number; parent_id: string | null; author_id: string | null; author_name: string; field: string; at_seconds: number | null; body: string; must_fix: boolean; fixed_at: string | null; created_at: string }
 export type Check = { n: number; key: string; value: 'yes' | 'no' | 'na'; checked_by: string | null }
 export type CEvent = { id: number; n: number | null; kind: string; detail: string | null; actor_name: string; created_at: string }
@@ -28,7 +28,7 @@ export const TARGETS: [string, string][] = [['video', 'Video'], ['cover', 'Cover
 export const targetsFor = (f: Format) => TARGETS.filter(([k]) => (f === 'reel' ? k !== 'design' : f === 'story' ? !['script', 'ending', 'hook'].includes(k) : !['video', 'script', 'ending', ...(f === 'static' ? ['hook'] : [])].includes(k)))
 export const targetLabel = (k: string) => TARGETS.find(([x]) => x === k)?.[1] ?? 'Overall'
 export const designLabel = (f: Format) => (f === 'carousel' ? 'Text on each slide' : f === 'story' ? 'Text and stickers (poll, link…)' : 'Text on the image')
-export const EMPTY: Fields = { hook: '', script: '', ending: '', design: '', caption: '', hashtags: [], cta: '', cta_url: '', sources: [], no_facts: false, visual: '', note: '', project_url: '' }
+export const EMPTY: Fields = { hook: '', script: '', ending: '', design: '', caption: '', hashtags: [], cta: '', cta_url: '', sources: [], no_facts: false, visual: '', note: '', project_url: '', master_url: '' }
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 export const mb = (b: number) => (b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB')
 

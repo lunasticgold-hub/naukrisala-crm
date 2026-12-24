@@ -47,8 +47,8 @@ export function Editor({ item, media, urls, draft, visuals, onBack }: { item: It
     else if (r?.field === 'problems') { setTodo(r.message.split('\n')); toast({ ok: false, message: 'Some things need correcting first. See the list.' }) }
     else toast(r)
   })
-  const reel = item.format === 'reel', story = item.format === 'story', video = media.find((m) => m.kind === 'video'), cover = media.find((m) => m.kind === 'cover'), images = media.filter((m) => m.kind === 'image').sort((a, b) => a.pos - b.pos)
-  const soft = video ? [video.width && video.width < 1080 && `The video is ${video.width} × ${video.height}. 1080 × 1920 looks sharper.`, video.seconds && video.seconds > 90 && 'The video is longer than 90 seconds.'].filter(Boolean) as string[] : []
+  const reel = item.format === 'reel', story = item.format === 'story', video = media.find((m) => m.kind === 'video'), covers = media.filter((m) => m.kind === 'cover').sort((a, b) => a.pos - b.pos), cover = covers[0], images = media.filter((m) => m.kind === 'image').sort((a, b) => a.pos - b.pos)
+  const soft = video ? [!reel && video.width && video.width < 1080 && `The video is ${video.width} × ${video.height}. 1080 × 1920 looks sharper.`, video.seconds && video.seconds > 90 && 'The video is longer than 90 seconds.'].filter(Boolean) as string[] : []
   const count = (n: number) => setSending((s) => s + n)
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(17rem,22rem)_1fr]">
@@ -56,13 +56,17 @@ export function Editor({ item, media, urls, draft, visuals, onBack }: { item: It
         <Preview media={media} cover={cover} urls={urls} format={item.format} player={player} />
         {soft.map((x) => <p key={x} className="flex gap-2 rounded-lg bg-warn-bg p-3 text-sm text-warn"><CircleAlert size={18} className="shrink-0" /> {x}</p>)}
         <section className="card space-y-3 p-4">
-          {(reel || story) && <Slot item={item.id} kind="video" label={video ? 'Replace video' : 'Upload video'} hint="Vertical 9:16, 1080 × 1920. MP4, MOV or WebM, up to 50 MB." accept="video/mp4,video/quicktime,video/webm,.mov,.mp4" count={count} />}
+          {(reel || story) && <Slot item={item.id} kind="video" label={video ? 'Replace video' : 'Upload video'} hint={reel ? 'Full quality: 1080 × 1920 or higher, up to 50 MB. We never compress it.' : 'Vertical 9:16, 1080 × 1920. MP4, MOV or WebM, up to 50 MB.'} accept="video/mp4,video/quicktime,video/webm,.mov,.mp4" count={count} />}
+          {reel && <Field label="Full-quality video link (if it is over 50 MB)" hint="Upload a smaller copy above, and paste the Google Drive link to the original here. Share it with Tanisha and Abhigyan."><input value={f.master_url} onChange={set('master_url')} maxLength={600} inputMode="url" placeholder="https://drive.google.com/…" className={inputClass} /></Field>}
           {!reel && <Slot item={item.id} kind="image" label={item.format === 'static' ? (images.length ? 'Add another image' : 'Upload image') : item.format === 'carousel' ? 'Add slides' : 'Add image'} hint="JPG, PNG or WebP, up to 10 MB each." accept="image/jpeg,image/png,image/webp" many count={count} />}
           {images.length > 0 && <ul className="divide-y divide-line rounded-xl border border-line">{images.map((m, x) => <li key={m.id} className="flex min-h-12 items-center gap-2 px-2 py-1 text-sm"><b className="w-5 text-center tabular-nums">{x + 1}</b>{urls[m.id] && <img src={urls[m.id]} alt="" className="size-9 rounded object-cover" />}<span className="min-w-0 flex-1 truncate">{m.name}</span>
             <button aria-label={`Move ${m.name} up`} disabled={x === 0 || busy} onClick={() => go(async () => { const ids = images.map((i) => i.id); [ids[x - 1], ids[x]] = [ids[x], ids[x - 1]]; await orderMedia(item.id, ids); router.refresh() })} className="flex size-10 items-center justify-center rounded-lg hover:bg-tint disabled:opacity-30"><ArrowUp size={16} /></button>
             <button aria-label={`Remove ${m.name}`} disabled={busy} onClick={() => go(async () => { toast(await removeMedia(m.id, item.id)); router.refresh() })} className="flex size-10 items-center justify-center rounded-lg text-bad hover:bg-bad-bg"><Trash2 size={16} /></button></li>)}</ul>}
-          <Slot item={item.id} kind="cover" label={cover ? 'Replace cover' : 'Add cover (optional)'} hint={cover ? `Cover: ${cover.name}` : undefined} accept="image/jpeg,image/png,image/webp" small count={count} />
-          {cover && <button disabled={busy} onClick={() => go(async () => { toast(await removeMedia(cover.id, item.id)); router.refresh() })} className={button('ghost', 'sm') + ' text-bad'}><Trash2 size={16} /> Remove cover</button>}
+          {reel && <div><h2 className="font-semibold">Two reel covers</h2><p className="mb-2 mt-0.5 text-sm text-muted">Make them in two different styles. Tanisha and Abhigyan choose the one to post.</p>
+            <div className="grid grid-cols-2 gap-3">{[1, 2].map((k) => { const c = covers.find((m) => m.pos === k); return <div key={k} className="min-w-0 space-y-2"><div className="flex aspect-[9/16] items-center justify-center overflow-hidden rounded-xl bg-line/50">{c && urls[c.id] ? <img src={urls[c.id]} alt={`Cover ${k}`} className="size-full object-contain" /> : <span className="text-sm text-muted">Cover {k}</span>}</div>
+              <Slot item={item.id} kind="cover" slot={k} label={c ? `Replace cover ${k}` : `Add cover ${k}`} hint={c ? `${c.width} × ${c.height}` : '1080 × 1920'} accept="image/jpeg,image/png,image/webp" small count={count} /></div> })}</div></div>}
+          {!reel && <Slot item={item.id} kind="cover" label={cover ? 'Replace cover' : 'Add cover (optional)'} hint={cover ? `Cover: ${cover.name}` : undefined} accept="image/jpeg,image/png,image/webp" small count={count} />}
+          {!reel && cover && <button disabled={busy} onClick={() => go(async () => { toast(await removeMedia(cover.id, item.id)); router.refresh() })} className={button('ghost', 'sm') + ' text-bad'}><Trash2 size={16} /> Remove cover</button>}
         </section>
       </div>
       <div className="min-w-0 space-y-4 pb-24 lg:pb-0">
@@ -109,13 +113,13 @@ export function Editor({ item, media, urls, draft, visuals, onBack }: { item: It
 }
 
 type Job = { id: number; file: File; s: SendState; send?: Send }
-function Slot({ item, kind, label, hint, accept, many, small, count }: { item: string; kind: 'video' | 'image' | 'cover'; label: string; hint?: string; accept: string; many?: boolean; small?: boolean; count: (n: number) => void }) {
+function Slot({ item, kind, slot = 1, label, hint, accept, many, small, count }: { item: string; kind: 'video' | 'image' | 'cover'; slot?: number; label: string; hint?: string; accept: string; many?: boolean; small?: boolean; count: (n: number) => void }) {
   const router = useRouter(); const [jobs, setJobs] = useState<Job[]>([]); const [err, setErr] = useState(''); const n = useRef(0); const live = useRef(new Set<number>())
   const track = (id: number, on: boolean) => { if (on && !live.current.has(id)) { live.current.add(id); count(1) } if (!on && live.current.delete(id)) count(-1) }
   const start = (file: File) => {
     const bad = fileProblem(file, kind); if (bad) { setErr(`${file.name}: ${bad}`); return }
     const id = ++n.current; setJobs((j) => [...(many ? j : j.filter((x) => { if (x.s.state !== 'done') x.send?.cancel(); track(x.id, false); return false })), { id, file, s: { pct: 0, state: 'sending' } }]); track(id, true)
-    const send = sendFile(item, kind, file, (s) => { track(id, s.state === 'sending'); setJobs((j) => (s.state === 'done' ? j.filter((x) => x.id !== id) : j.map((x) => (x.id === id ? { ...x, s } : x)))); if (s.state === 'done') router.refresh() })
+    const send = sendFile(item, kind, file, (s) => { track(id, s.state === 'sending'); setJobs((j) => (s.state === 'done' ? j.filter((x) => x.id !== id) : j.map((x) => (x.id === id ? { ...x, s } : x)))); if (s.state === 'done') router.refresh() }, slot)
     setJobs((j) => j.map((x) => (x.id === id ? { ...x, send } : x)))
   }
   return (

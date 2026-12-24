@@ -11,7 +11,7 @@ export function fileProblem(f: File, kind: 'video' | 'image' | 'cover'): string 
   const m = mimeOf(f)
   if (kind === 'video' ? !/^video\/(mp4|quicktime|webm)$/.test(m) : !/^image\/(jpeg|png|webp)$/.test(m)) return kind === 'video' ? 'Use an MP4, MOV or WebM video.' : 'Use a JPG, PNG or WebP image.'
   if (!f.size) return 'This file is empty.'
-  if (kind === 'video' && f.size > 52428800) return `This video is ${(f.size / 1048576).toFixed(0)} MB. The limit is 50 MB. Export it again at 1080 × 1920 with a lower bitrate (about 8 Mbps).`
+  if (kind === 'video' && f.size > 52428800) return `This video is ${(f.size / 1048576).toFixed(0)} MB. The limit is 50 MB. Upload a copy under 50 MB, and put the link to the full-quality file in the box below.`
   if (kind !== 'video' && f.size > 10485760) return `This image is ${(f.size / 1048576).toFixed(0)} MB. The limit is 10 MB.`
   return null
 }
@@ -26,7 +26,7 @@ function probe(f: File, video: boolean): Promise<Size> {
 export type Send = { retry: () => void; cancel: () => void }
 export type SendState = { pct: number; state: 'sending' | 'failed' | 'done'; message?: string }
 /** Uploads one file and reports progress. On failure `retry` continues from the last piece that arrived. */
-export function sendFile(item: string, kind: 'video' | 'image' | 'cover', file: File, on: (s: SendState) => void): Send {
+export function sendFile(item: string, kind: 'video' | 'image' | 'cover', file: File, on: (s: SendState) => void, slot = 1): Send {
   let up: Upload | null = null, stop = false, pct = 0
   const fail = (message: string) => { if (!stop) on({ pct, state: 'failed', message }) }
   const token = async () => (await browserDb().auth.getSession()).data.session?.access_token ?? ''
@@ -34,7 +34,7 @@ export function sendFile(item: string, kind: 'video' | 'image' | 'cover', file: 
     on({ pct, state: 'sending' })
     try {
       const size = await probe(file, kind === 'video'); const mime = mimeOf(file)
-      const b = await beginUpload(item, kind, file.name, mime, file.size)
+      const b = await beginUpload(item, kind, file.name, mime, file.size, slot)
       if (!b?.ok) return fail(b?.message ?? 'Could not start. Check your internet.')
       const m = b.data as { id: string; path: string }; const access = await token()
       if (!access) return fail('Your login ended. Open the CRM in a new tab, log in, then tap Try again.')
