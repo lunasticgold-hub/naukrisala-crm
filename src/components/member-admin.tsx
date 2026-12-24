@@ -2,7 +2,7 @@
 
 import { KeyRound, Pencil, Plus, UserCheck, UserX } from 'lucide-react'
 import { useEffect, useState, useTransition } from 'react'
-import { addMember, editMember, resetMemberPassword, setMemberActive } from '@/lib/actions'
+import { addMember, allowJobAlerts, editMember, resetMemberPassword, setMemberActive } from '@/lib/actions'
 import { ROLE_LABEL, type Member, type Result, type Role } from '@/lib/types'
 import { showLogin } from '@/lib/format'
 import { useForm } from '@/lib/use-form'
@@ -105,7 +105,7 @@ export function MemberActions({ member, bosses, isMe, compact = false }: { membe
       {icon('Edit', Pencil, () => setOpen('edit'))}
       {!isMe && member.is_active && icon('Get login', KeyRound, () => setOpen('reset'))}
       {!isMe && (member.is_active ? icon('Deactivate', UserX, () => setOpen('active'), true) : icon('Reactivate', UserCheck, () => run(() => setMemberActive(member.id, true))))}
-      {open === 'edit' && <Sheet title={`Edit ${member.full_name}`} onClose={() => setOpen(undefined)}><MemberForm member={member} bosses={bosses} onDone={(r) => { setOpen(undefined); toast(r) }} /></Sheet>}
+      {open === 'edit' && <Sheet title={`Edit ${member.full_name}`} onClose={() => setOpen(undefined)}>{member.is_active && <label className="mb-5 flex min-h-14 items-center gap-3 rounded-xl border border-line px-4 py-2"><span className="min-w-0 flex-1"><span className="block font-medium">Can send job alerts</span><span className="block text-sm text-muted">Opens Job Alerts with subscribers’ names and numbers.</span></span><input type="checkbox" role="switch" checked={member.can_send_job_alerts} disabled={busy} onChange={(e) => { const on = e.target.checked; start(async () => toast(await allowJobAlerts(member.id, on))) }} className="size-6 shrink-0" /></label>}<MemberForm member={member} bosses={bosses} onDone={(r) => { setOpen(undefined); toast(r) }} /></Sheet>}
       {open === 'reset' && (
         <Sheet title={`Get ${first}'s login`} onClose={() => setOpen(undefined)} locked={busy}>
           <form onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get('new_password') ?? ''); run(() => resetMemberPassword(member.id, v)) }} className="space-y-4">

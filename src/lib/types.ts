@@ -7,6 +7,7 @@ export type Member = {
   email: string
   phone: string | null
   role: Role
+  can_send_job_alerts: boolean
   manager_id: string | null
   daily_call_target: number | null
   daily_connect_target: number | null

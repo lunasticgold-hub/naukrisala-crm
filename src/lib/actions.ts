@@ -241,6 +241,14 @@ export async function setMemberActive(id: string, active: boolean): Promise<Resu
   return done(active ? 'Login switched on.' : 'Login switched off. Their history is kept.')
 }
 
+export async function allowJobAlerts(id: string, on: boolean): Promise<Result> {
+  await requireAdmin()
+  const { error } = await (await db()).rpc('job_alerts_allow', { p_user: id, p_on: on })
+  if (error) return dbError(error)
+  revalidatePath('/', 'layout')
+  return done(on ? 'Can send job alerts now.' : 'Job Alerts is closed for this person.')
+}
+
 export async function resetMemberPassword(id: string, typed = ''): Promise<Result> {
   await requireAdmin()
   const client = await db()

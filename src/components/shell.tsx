@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell, Brain, CalendarClock, ChartColumn, Clapperboard, ClipboardCheck, ClipboardPen, FilePlus2, House, LayoutGrid, Video, ListChecks, LogOut, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Phone, Plus, Search, Settings, Sparkles, Sun, Users, Contact, type LucideIcon } from 'lucide-react'
+import { Bell, BellRing, Brain, CalendarClock, ChartColumn, Clapperboard, ClipboardCheck, ClipboardPen, FilePlus2, House, LayoutGrid, Video, ListChecks, LogOut, Menu, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Phone, Plus, Search, Settings, Sparkles, Sun, Users, Contact, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -22,6 +22,7 @@ const NAV: Item[] = [
   { href: '/whatsapp', label: 'WhatsApp chats', icon: MessageCircle, wa: true },
   { href: '/tasks', label: 'Tasks', icon: ListChecks },
   { href: '/content', label: 'Content Studio', icon: Clapperboard, area: 'content' },
+  { href: '/job-alerts', label: 'Job Alerts', icon: BellRing, area: 'job_alerts' },
   { href: '/departments', label: 'Departments', icon: LayoutGrid, roles: ['admin', 'manager'] },
   { href: '/people', label: 'People', icon: Users, roles: ['admin', 'manager'] },
   { href: '/team', label: 'My progress', icon: ChartColumn, roles: ['caller'] },
@@ -110,7 +111,7 @@ export function Shell({ me, people, collapsed: start, unread = 0, pending = 0, c
       </div>
       <BottomNav path={path} pending={pending} member={me.role === 'caller'} />
       <button onClick={() => setQuick('menu')} aria-label="Quick add: task, daily update, call with Abhigyan, Brain page" title="Quick add"
-        className={`${path === '/whatsapp' || path.startsWith('/content/') ? '!hidden ' : path === '/call' || path.startsWith('/leads/') ? 'max-sm:hidden ' : ''}fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 flex size-14 items-center justify-center rounded-full bg-blue text-on-blue shadow-lg hover:bg-blue-press sm:bottom-6 sm:right-6`}><Plus size={26} strokeWidth={2.2} /></button>
+        className={`${path === '/whatsapp' || path === '/job-alerts' || path.startsWith('/content/') ? '!hidden ' : path === '/call' || path.startsWith('/leads/') ? 'max-sm:hidden ' : ''}fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 flex size-14 items-center justify-center rounded-full bg-blue text-on-blue shadow-lg hover:bg-blue-press sm:bottom-6 sm:right-6`}><Plus size={26} strokeWidth={2.2} /></button>
       {quick === 'menu' && <QuickAdd role={me.role} calling={calling} onTask={() => setQuick('task')} onClose={() => setQuick(null)} />}
       {quick === 'task' && <AddTask people={people.map((p) => ({ ...p, is_active: true }))} meId={me.id} meRole={me.role} adminName={people.find((p) => p.role === 'admin')?.full_name.split(' ')[0]} onClose={() => setQuick(null)} />}
       {searching && <Palette people={people} role={me.role} calling={calling} areas={areas} onClose={() => setSearching(false)} />}

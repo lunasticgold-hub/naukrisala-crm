@@ -1,5 +1,6 @@
 import { Brain, CalendarClock, Check, ChevronRight, ClipboardPen, Clock, Phone, Video } from 'lucide-react'
 import Link from 'next/link'
+import { JobAlertsCard } from '@/components/job-alerts-card'
 import { Section, Stat } from '@/components/people-bits'
 import { Announcements, ProgressBoard } from '@/components/workspace-client'
 import { button, PageHead, Pill } from '@/components/ui'
@@ -22,6 +23,7 @@ export default async function Home() {
       <PageHead title={`${hello}, ${me.full_name.split(' ')[0]}`} sub={longDate()}>
         {hours && <Pill tone={isOpen(hours) ? 'green' : 'grey'}><Clock size={13} /> {isOpen(hours) ? `Working till ${clock(hours.end)}` : `Closed now (${clock(hours.start)} to ${clock(hours.end)})`}</Pill>}
       </PageHead>
+      <JobAlertsCard />
       {me.role === 'admin' ? <AdminHome me={me} /> : <MemberHome me={me} />}
     </>
   )

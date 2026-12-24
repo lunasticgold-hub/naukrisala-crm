@@ -6,11 +6,13 @@ import { Avatar } from './ui'
 export type AuditRow = { id: number; actor_id: string | null; actor_name: string; action: string; entity_type: string; entity_id: string; entity_name: string | null; changes: Record<string, { from?: unknown; to?: unknown }>; created_at: string }
 
 const VERB: Record<string, string> = {
+  job_alerts_access: 'changed Job Alerts access of', job_alerts_generated: 'generated the job alert queue:', job_alert_claimed: 'opened the job alert of', job_alert_released: 'released the job alert of', job_alert_sent: 'sent the job alert to', job_alert_skipped: 'skipped the job alert of',
+  job_alert_opted_out: 'opted out of job alerts:', job_alert_reactivated: 'reactivated job alerts for', job_alerts_cutover: 'set the job alert start date:', job_alerts_test: 'chose the job alert',
   user_added: 'added', user_updated: 'changed', user_deactivated: 'deactivated', user_reactivated: 'reactivated',
   sample_user_removed: 'removed sample user', password_reset: 'reset the password of', setting_updated: 'changed',
   moved_to_trash: 'moved to Trash:', restored: 'restored from Trash:', deleted_forever: 'permanently deleted:', auto_deleted_after_30_days: 'auto-deleted after 30 days in Trash:', brain_ai_connected: 'switched on', brain_ai_settings: 'changed the limits of',
 }
-const LABEL: Record<string, string> = { full_name: 'Name', email: 'Email', phone: 'Mobile', role: 'Role', manager_id: 'Reports to', daily_call_target: 'Call target', daily_connect_target: 'Connect target', daily_demo_target: 'Demo target', daily_task_target: 'Task target', value: 'Value' }
+const LABEL: Record<string, string> = { can_send_job_alerts: 'Can send job alerts', full_name: 'Name', email: 'Email', phone: 'Mobile', role: 'Role', manager_id: 'Reports to', daily_call_target: 'Call target', daily_connect_target: 'Connect target', daily_demo_target: 'Demo target', daily_task_target: 'Task target', value: 'Value' }
 const DAYS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 function show(key: string, v: unknown, names: Record<string, string>) {

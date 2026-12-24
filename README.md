@@ -124,6 +124,11 @@ Nothing needs a server of our own. If the free AI is down or a limit is full, re
 - Owner = a Member. Production approval = Manager. Final approval = Admin. Drafts and unsubmitted files are visible to the owner only. Submissions are fixed versions; approvals and comments belong to one version.
 - Files: private bucket `content`, 50 MB each (free storage limit), uploaded in 6 MB pieces (`tus-js-client`, MIT) and opened by two-hour links. Free storage is 1 GB for everything: Library shows the use, Admin can remove old versions of published posts there.
 - Nothing is posted by the CRM. Reminders: `app.content_tick`, every 10 minutes, once per event (`app.content_notices`).
+- Job Alerts (migration 0027): the shared daily queue for the website's WhatsApp job alerts. Rules in `src/lib/job-alerts.ts` are those of the website's `tools/send_job_alerts.py`; change both together. Server only: `src/lib/job-alerts-server.ts`, routes in `src/app/api/job-alerts` and `src/app/api/cron/job-alerts`.
+  - Vercel env (Production and Preview): `SUPABASE_NS_URL`, `SUPABASE_NS_SERVICE_KEY` (the WEBSITE's project), `CRON_SECRET`. After changing `CRON_SECRET`, the Admin opens Job Alerts once.
+  - Before `job_alert_settings.live_from` only the test signup is queued. Never run the old digest on or after that day.
+  - Undo: switch the permission off for everyone (Settings, Team) and remove the cron from `vercel.json`. Send history stays in the website's `ns_job_alert_sends`.
+  - Tests: `node tests/job-alerts.mts` (local stack plus a stand-in for the website's database).
 - Undo a finished task (migration 0026): `task_undo` puts back the status and progress kept in `tasks.done_from`. Test: `node tests/undo.mts` after `tests/workspace.mjs`.
 - Reels (migration 0025): two covers (`content_media.pos` 1 and 2, `content_versions.covers`), one chosen by either reviewer with `content_cover_pick`; video at least 1080 wide, hashtags required, and an optional link to the full-quality file (`fields.master_url`) because storage takes 50 MB per file.
 - Tests: `node tests/content.mts` after `tests/workspace.mjs`.

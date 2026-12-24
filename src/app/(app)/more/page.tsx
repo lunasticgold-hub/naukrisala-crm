@@ -1,5 +1,5 @@
 import { showLogin } from '@/lib/format'
-import { Bell, CalendarClock, ChartColumn, ChevronRight, Clapperboard, ClipboardCheck, ClipboardPen, Contact, LayoutGrid, LogOut, MessageCircle, Phone, Settings, Trash2, UserCog, Video } from 'lucide-react'
+import { Bell, BellRing, CalendarClock, ChartColumn, ChevronRight, Clapperboard, ClipboardCheck, ClipboardPen, Contact, LayoutGrid, LogOut, MessageCircle, Phone, Settings, Trash2, UserCog, Video } from 'lucide-react'
 import { db } from '@/lib/supabase'
 import Link from 'next/link'
 import { Avatar, RolePill } from '@/components/ui'
@@ -16,6 +16,7 @@ export default async function Page() {
     ...(calling ? [{ href: '/call', label: 'Call queue', icon: Phone }, { href: '/leads', label: 'Leads', icon: Contact }] : []),
     ...((wa as { use?: boolean } | null)?.use ? [{ href: '/whatsapp', label: 'WhatsApp chats', icon: MessageCircle }] : []),
     ...('content' in areas ? [{ href: '/content', label: 'Content Studio', icon: Clapperboard }] : []),
+    ...('job_alerts' in areas ? [{ href: '/job-alerts', label: 'Job Alerts', icon: BellRing }] : []),
     me.role === 'caller' ? { href: '/my-department', label: 'My Department', icon: LayoutGrid } : { href: '/departments', label: 'Departments', icon: LayoutGrid },
     { href: '/schedule', label: me.role === 'admin' ? 'Schedule: founder calls' : 'Book a call with Abhigyan', icon: CalendarClock },
     { href: '/updates', label: 'Daily update', icon: ClipboardPen },

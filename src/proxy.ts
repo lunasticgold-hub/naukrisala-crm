@@ -29,6 +29,7 @@ export async function proxy(request: NextRequest) {
     return to
   }
 
+  if (!data.user && pathname.startsWith('/api/job-alerts')) return NextResponse.json({ message: 'Your login ended. Log in again.' }, { status: 401 })
   if (!data.user) return isPublic ? response : go('/login')
 
   const seen = Number(request.cookies.get('crm_seen')?.value)
@@ -43,5 +44,5 @@ export async function proxy(request: NextRequest) {
   return pathname === '/login' || pathname === '/signup' || pathname === '/setup' ? go('/') : response
 }
 
-// Website forms post to /api/leads, and the database wakes /api/notes/run, without a login (their keys are checked in the database). The offline page and service worker must load signed out.
-export const config = { matcher: ['/((?!_next/static|_next/image|api/leads|api/notes/run|sw\\.js|offline\\.html|manifest\\.webmanifest|.*\\.(?:png|svg|ico|webmanifest)$).*)'] }
+// Website forms post to /api/leads, and the database wakes /api/notes/run, without a login (their keys are checked in the database), and Vercel calls /api/cron/job-alerts with its own secret. The offline page and service worker must load signed out.
+export const config = { matcher: ['/((?!_next/static|_next/image|api/leads|api/notes/run|api/cron/job-alerts|sw\\.js|offline\\.html|manifest\\.webmanifest|.*\\.(?:png|svg|ico|webmanifest)$).*)'] }
