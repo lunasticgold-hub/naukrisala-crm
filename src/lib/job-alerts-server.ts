@@ -37,7 +37,7 @@ export async function call<T = unknown>(c: SupabaseClient, fn: string, args: Rec
   if (!error) return data as T
   if (error.code === '42501') throw new Oops('You do not have access to Job Alerts.', 403)
   if (error.code === 'P0001') throw new Oops(error.message, error.hint === 'taken' ? 409 : error.hint === 'setup' ? 503 : 400, error.hint || undefined)
-  console.error('job-alerts db', error.code); throw new Oops('Could not save. Check your internet and try again.', 500)
+  console.error('job-alerts db', error.code); throw new Oops('The CRM could not save this. It is not your internet. Try again, and tell Abhigyan if it stays.', 500)
 }
 /** The Admin opening Job Alerts tells the database which server may call it. */
 export async function linkJobAlerts(role: Role) { if (role === 'admin' && !missingSetup().length) await (await db()).rpc('job_alerts_link', { p_proof: proof() }) }
