@@ -27,7 +27,7 @@ export function NoteBotSettings({ bot, google }: { bot: BotState; google: boolea
       </ul>
       <div className="mt-3 rounded-lg border border-line p-3 text-sm">
         <p className="font-medium">Server: {bot.online ? 'answering' : bot.seen_at ? `last answered ${shortWhen(bot.seen_at)}` : 'not connected yet'}{h.version && ` · Vexa ${h.version}`}</p>
-        {h.at && <><ul className="mt-1 space-y-0.5">{row(h.speech, 'Speech to text works', 'Speech to text does not answer')}{row(h.browser, 'Browser starts', 'The browser does not start')}{row(h.meet, 'Google Meet opens', 'Google Meet does not open from the server')}</ul><p className="mt-1 text-xs text-muted">Checked {shortWhen(h.at)}. It checks itself every day and tells you when something breaks.</p></>}
+        {h.at && <><ul className="mt-1 space-y-0.5">{h.bot != null && row(h.bot, 'Note taker files are complete', 'A part of the note taker is missing. Install the newest version')}{row(h.speech, 'Speech to text works', 'Speech to text does not answer')}{row(h.browser, 'Browser starts', 'The browser does not start')}{row(h.meet, 'Google Meet opens', 'Google Meet does not open from the server')}</ul><p className="mt-1 text-xs text-muted">Checked {shortWhen(h.at)}. It checks itself every day and tells you when something breaks.</p></>}
         <p className="mt-2">Calendar: {!google ? 'not connected. Connect it below.' : bot.calendar_error ? <span className="font-medium text-bad">{bot.calendar_error}</span> : bot.calendar_at ? `read ${shortWhen(bot.calendar_at)}` : 'read every 3 minutes while this is on'}</p>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">

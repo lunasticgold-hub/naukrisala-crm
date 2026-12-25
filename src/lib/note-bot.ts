@@ -3,7 +3,7 @@ import type { Seg } from './meetings'
 /** One visit of "NaukriSala Notes" to a meeting, as the database keeps it. */
 export type Run = { id: string; state: string; why: string | null; join_at: string; until: string; partial: boolean; left_n: number; lost: number; timeline: { s: string; at: string }[] }
 export type BotState = { on: boolean; online: boolean; key?: boolean; seen_at?: string | null; calendar_at?: string | null; calendar_error?: string | null
-  health?: { ok?: boolean; at?: string; version?: string; speech?: boolean; browser?: boolean; meet?: boolean } }
+  health?: { ok?: boolean; at?: string; version?: string; bot?: boolean; speech?: boolean; browser?: boolean; meet?: boolean } }
 export const OPEN = ['scheduled', 'joining', 'lobby', 'listening', 'writing']
 
 export const STEP: Record<string, string> = { scheduled: 'Scheduled', joining: 'Joining', lobby: 'In the lobby', listening: 'Listening', writing: 'Meeting over', done: 'Text ready', failed: 'No notes', skipped: 'Skipped', cancelled: 'Cancelled' }

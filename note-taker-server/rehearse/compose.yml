@@ -1,0 +1,11 @@
+# Test machines only: docker compose -f compose.yml -f rehearse/compose.yml up -d
+services:
+  bot:
+    environment: { CRM_URL: "http://localhost:8443", CRM_KEY: none, NOTE_TAKER_KEY: none, BOT_LOG: "1" }
+  stand-in:
+    image: note-taker-server-bot
+    pull_policy: never
+    network_mode: "service:bot"
+    depends_on: [bot]
+    volumes: ["./rehearse:/rehearse:ro"]
+    command: ["node", "/rehearse/stand-in.mjs"]

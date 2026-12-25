@@ -21,7 +21,15 @@ jobs:
           for i in $(seq 60); do sleep 5; docker compose logs bot 2>&1 | grep -q ' check ' && break; done
           docker compose ps; docker compose logs --tail 20
           docker compose logs bot 2>&1 | grep ' check ' | tail -1 | grep -q '"speech":true' && docker compose logs bot 2>&1 | grep ' check ' | tail -1 | grep -q '"browser":true'
-      - run: ./prove-no-sound.sh
+      - name: Voices for the rehearsal
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng >/dev/null; mkdir -p "$GITHUB_WORKSPACE/note-taker-server/rehearse/voice"; cd "$GITHUB_WORKSPACE/note-taker-server/rehearse/voice"
+          espeak-ng -v en-us -s 140 -w 1.wav "Good evening everyone. Please call all the students before the meeting tomorrow."
+          espeak-ng -v en-us -s 140 -w 2.wav "The new batch will start on the seventh of January."
+      - name: Rehearsal of a whole meeting
+        run: ./rehearse/run.sh
+      - name: No sound is left
+        run: ./prove-no-sound.sh
         if: always()
   windows-starter:
     runs-on: windows-latest
@@ -48,3 +56,12 @@ jobs:
           docker exec laptop docker compose logs bot | tail -5; docker exec laptop docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
           echo "highest use:"; docker exec laptop cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.swap.peak || true
           docker exec laptop docker compose logs bot | grep ' check ' | tail -1 | grep -q '"ok":true'
+      - name: Voices for the rehearsal
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng >/dev/null; mkdir -p "$GITHUB_WORKSPACE/note-taker-server/rehearse/voice"; cd "$GITHUB_WORKSPACE/note-taker-server/rehearse/voice"
+          espeak-ng -v en-us -s 140 -w 1.wav "Good evening everyone. Please call all the students before the meeting tomorrow."
+          espeak-ng -v en-us -s 140 -w 2.wav "The new batch will start on the seventh of January."
+      - name: Rehearsal of a whole meeting, text written afterwards
+        run: |
+          docker exec -e STT_WHEN=after laptop ./rehearse/run.sh; code=$?
+          echo "highest use:"; docker exec laptop cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.swap.peak || true; exit $code

@@ -3,7 +3,7 @@
 // Sound and page pictures exist only in memory (see compose.yml). Nothing that was said, no link and no key is ever logged.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { readdirSync, rmSync } from 'node:fs'
+import { accessSync, constants, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 
@@ -11,6 +11,7 @@ const env = (k, d) => process.env[k] || d || (() => { console.error(`${k} is mis
 const BOT = env('BOT_DIR', '/app/core/meetings/services/bot')
 const CRM = env('CRM_URL').replace(/\/$/, ''), KEY = env('CRM_KEY'), TOKEN = env('NOTE_TAKER_KEY')
 const REDIS = env('REDIS_URL', 'redis://redis:6379'), STT = env('STT_URL', 'http://stt:9000'), PORT = Number(env('AGENT_PORT', '9100'))
+const START = env('BOT_START', '/app/agent/bot.sh')
 const VERSION = env('VEXA_VERSION', 'v0.12.28')
 const SCRATCH = env('SCRATCH_DIRS', '/tmp,/app/storage').split(',')
 const { createClient } = createRequire(`${BOT}/package.json`)('redis')
@@ -75,9 +76,9 @@ async function join(o) {
   // Long speech is handed over in pieces of up to 24 seconds, cut at a quiet moment; every piece is written down once.
   const e = { ...process.env, VEXA_BOT_CONFIG: JSON.stringify(config), VEXA_CAPTURE_SIGNAL: '0', BOT_SPEAKER_MIN_AUDIO_SEC: '3600', BOT_SPEAKER_MAX_BUFFER_SEC: '24', BOT_SPEAKER_SUBMIT_INTERVAL_SEC: '2', BOT_SPEAKER_CONFIRM_THRESHOLD: '1', BOT_SPEAKER_IDLE_TIMEOUT_SEC: '4', BOT_MAX_ACTIVE_MS: String(4 * 3600e3) }
   for (const k of ['NOTE_TAKER_KEY', 'CRM_KEY', 'CRM_URL']) delete e[k]
-  c.child = spawn(env('BOT_START', '/app/bot.sh'), { env: e, stdio: ['ignore', process.env.BOT_LOG ? 'inherit' : 'ignore', process.env.BOT_LOG ? 'inherit' : 'ignore'], detached: true })
-  c.child.on('exit', () => { kill(c, 'SIGKILL'); c.gone = true; c.why ??= 'crashed'; say('bot closed:', c.why); wipe(); void begin(c) })
-  c.child.on('error', () => { c.gone = true; c.why = 'crashed' })
+  c.child = spawn(START, { env: e, stdio: ['ignore', process.env.BOT_LOG ? 'inherit' : 'ignore', process.env.BOT_LOG ? 'inherit' : 'ignore'], detached: true })
+  c.child.on('exit', (code, sig) => { if (!c.why) say('bot ended without a reason, code', code ?? sig); kill(c, 'SIGKILL'); c.gone = true; c.why ??= 'crashed'; say('bot closed:', c.why); wipe(); void begin(c) })
+  c.child.on('error', (x) => { say('bot could not start:', x.code); c.gone = true; c.why = 'crashed' })
 }
 const kill = (c, s) => { try { process.kill(-c.child.pid, s) } catch { /* already gone */ } }
 async function leave(discard) {
@@ -107,13 +108,14 @@ async function collect(c) {
 
 /** Once a day and at the start: does the whole chain still work? A failure shows in the CRM the same day. */
 async function check() {
-  lastCheck = Date.now(); const h = { at: new Date().toISOString(), version: VERSION, speech: false, browser: false, meet: false }
+  lastCheck = Date.now(); const h = { at: new Date().toISOString(), version: VERSION, bot: false, speech: false, browser: false, meet: false }
+  try { accessSync(START, constants.X_OK); accessSync(`${BOT}/dist/index.js`); accessSync(process.env.VEXA_BROWSER_UTILS_PATH || '/app/browser-utils.global.js'); h.bot = true } catch { /* the bot's own files are missing */ }
   h.speech = await fetch(STT + '/health', { signal: AbortSignal.timeout(8000) }).then((r) => r.ok).catch(() => false)
   const r = await new Promise((done) => {
     const p = spawn('node', [new URL('./check.mjs', import.meta.url).pathname], { stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: process.env.PATH, HOME: process.env.HOME ?? '/tmp', BOT_DIR: BOT, MEET_URL: process.env.MEET_URL ?? '', PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? '' } })
     let o = ''; p.stdout.on('data', (d) => { o += d }); const t = setTimeout(() => p.kill('SIGKILL'), 60_000); p.on('close', () => { clearTimeout(t); try { done(JSON.parse(o)) } catch { done({}) } }); p.on('error', () => done({}))
   })
-  health = { ...h, ...r, ok: h.speech && r.browser === true && r.meet === true }; say('check', JSON.stringify(health))
+  health = { ...h, ...r, ok: h.bot && h.speech && r.browser === true && r.meet === true }; say('check', JSON.stringify(health))
 }
 
 process.on('SIGTERM', async () => { await leave(false); await sleep(6000); process.exit(0) })

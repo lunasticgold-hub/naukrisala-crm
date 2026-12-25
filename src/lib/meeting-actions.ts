@@ -10,6 +10,7 @@ type R = Result & { id?: string; data?: unknown }
 function err(e: { code?: string; message: string; hint?: string }): R {
   if (e.code === 'P0001' || e.code === '42501') return { ok: false, message: e.message, field: e.hint || undefined }
   console.error('db', e.code, e.message)
+  if (e.code === '23514' && e.message.includes('meetings_title_check')) return { ok: false, message: 'The meeting name needs 2 to 200 letters.', field: 'title' }
   return { ok: false, message: 'Could not save. Check your internet and try again.' }
 }
 const refresh = (id?: string) => { revalidatePath('/meetings'); if (id) revalidatePath(`/meetings/${id}`) }
