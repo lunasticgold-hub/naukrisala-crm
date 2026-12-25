@@ -27,7 +27,7 @@ It joins a meeting as a visible guest, muted, listens, and sends **only text** t
 5. CRM → Settings → Note taker: three green ticks, then **Switch on**.
 
 No port has to be opened: the server calls the CRM, nobody calls the server.
-On a laptop (for a test only): the same steps with Docker Desktop. The laptop must stay on and awake.
+On a Windows laptop (for a test only): install Docker Desktop, then open `START-ON-WINDOWS.bat`. The laptop must stay on and awake. `STOP-ON-WINDOWS.bat` stops it.
 
 ## When something breaks
 - The CRM checks every day and tells the Admin. State: Settings → Note taker. Log: `docker compose logs bot --tail 50` (no names, links or words from meetings are in it).

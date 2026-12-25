@@ -113,7 +113,10 @@ async function check() {
 }
 
 process.on('SIGTERM', async () => { await leave(false); await sleep(6000); process.exit(0) })
-say('note taker helper started', VERSION); await check()
+say('note taker helper started', VERSION)
+// The speech model needs up to a few minutes to load after a start. Checking before that would be a false alarm.
+for (let i = 0; i < 60 && !(await fetch(STT + '/health', { signal: AbortSignal.timeout(3000) }).then((r) => r.ok).catch(() => false)); i++) await sleep(3000)
+await check()
 let bad = 0
 for (;;) {
   const c = cur; let wait = 10

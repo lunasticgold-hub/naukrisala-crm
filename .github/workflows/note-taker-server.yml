@@ -23,3 +23,13 @@ jobs:
           docker compose logs bot 2>&1 | grep ' check ' | tail -1 | grep -q '"speech":true' && docker compose logs bot 2>&1 | grep ' check ' | tail -1 | grep -q '"browser":true'
       - run: ./prove-no-sound.sh
         if: always()
+  windows-starter:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: note-taker-server } }
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File start-on-windows.ps1 -DryRun
+      - shell: bash
+        run: grep -qE '^NOTE_TAKER_KEY=nsnt_0{64}$' .env && grep -q '^CRM_KEY=sb_publishable_' .env && ! grep -q $'\r' .env && echo "settings file is right"
