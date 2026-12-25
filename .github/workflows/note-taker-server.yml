@@ -1,0 +1,25 @@
+# Builds the note taker's server package on a clean machine and lets it check itself. It joins no meeting and has no keys.
+name: Note taker server
+on:
+  push:
+    branches: [ai-note-taker]
+    paths: ["note-taker-server/**", ".github/workflows/note-taker-server.yml"]
+permissions: { contents: read }
+jobs:
+  build:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04, ubuntu-24.04-arm] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults: { run: { working-directory: note-taker-server } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: printf 'CRM_URL=http://127.0.0.1:9\nCRM_KEY=none\nNOTE_TAKER_KEY=none\n' > .env
+      - run: docker compose build
+      - run: docker compose up -d
+      - name: Self-check
+        run: |
+          for i in $(seq 60); do sleep 5; docker compose logs bot 2>&1 | grep -q ' check ' && break; done
+          docker compose ps; docker compose logs --tail 20
+          docker compose logs bot 2>&1 | grep ' check ' | tail -1 | grep -q '"speech":true' && docker compose logs bot 2>&1 | grep ' check ' | tail -1 | grep -q '"browser":true'
+      - run: ./prove-no-sound.sh
+        if: always()

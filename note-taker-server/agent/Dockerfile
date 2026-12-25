@@ -1,7 +1,7 @@
 # The meeting bot: Vexa (Apache-2.0), one exact version, built from source so it also runs on Oracle's free ARM server.
 FROM mcr.microsoft.com/playwright:v1.56.0-noble AS build
 ENV CI=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
-RUN corepack enable && corepack prepare pnpm@11.7.0 --activate
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/* && npm install -g pnpm@11.7.0
 WORKDIR /app
 # v0.12.28. To upgrade: README, "New Vexa version".
 ARG VEXA_COMMIT=f1a62fbbdfd2c98cb162582d82c31fe8102acc89
@@ -16,7 +16,7 @@ FROM mcr.microsoft.com/playwright:v1.56.0-noble
 RUN apt-get update && apt-get install -y --no-install-recommends xvfb && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app /app
 COPY agent /app/agent
-RUN mkdir -p /app/storage && chown pwuser /app/storage
+RUN sed -i 's/\r$//' /app/agent/*.sh && chmod 755 /app/agent/*.sh && mkdir -p /app/storage && chown pwuser /app/storage
 ENV NODE_ENV=production DISPLAY=:99 HOME=/tmp/home BOT_DIR=/app/core/meetings/services/bot PLAYWRIGHT_BROWSERS_PATH=/ms-playwright VEXA_VERSION=v0.12.28
 USER pwuser
 CMD ["/app/agent/start.sh"]
