@@ -5,10 +5,16 @@ Set-Location $PSScriptRoot
 function Stop-With($m) { Write-Host ''; Write-Host $m -ForegroundColor Yellow; if (-not $DryRun) { Read-Host 'Press Enter to close' | Out-Null }; exit 1 }
 
 Write-Host 'NaukriSala Notes: starting' -ForegroundColor Cyan
-$gb = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
-Write-Host "This computer has $gb GB of memory."
-if ($gb -lt 8) { Stop-With 'The note taker needs at least 8 GB of memory. It will not work well on this computer.' }
-if ($gb -lt 12) { Write-Host 'It can work, but close other programs during the meeting.' -ForegroundColor Yellow }
+# Windows keeps some memory for itself, so an 8 GB laptop shows about 7.4 here.
+$gb = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
+Write-Host "This computer has $gb GB of usable memory."
+if ($gb -lt 7) { Stop-With 'The note taker needs a computer with at least 8 GB of memory.' }
+if ($gb -lt 12) {
+  Write-Host 'That is enough, but only just. Before a meeting:' -ForegroundColor Yellow
+  Write-Host '  - close Chrome, WhatsApp and every other program on this laptop' -ForegroundColor Yellow
+  Write-Host '  - join the Google Meet yourself from your PHONE, not from this laptop' -ForegroundColor Yellow
+}
+$env:COMPOSE_PARALLEL_LIMIT = '1' # build one part after the other: slower, but it fits in 8 GB
 
 if (-not $DryRun) {
   if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Stop-With 'Docker Desktop is not installed yet. Install it, restart the laptop, then open this file again.' }
@@ -32,7 +38,8 @@ if ($DryRun) { Write-Host 'Dry run: ready.'; exit 0 }
 
 Write-Host ''; Write-Host 'Getting everything ready. The first time this takes 15 to 40 minutes, depending on your internet.'
 $ErrorActionPreference = 'Continue'
-docker compose up -d --build
+docker compose build bot; if ($LASTEXITCODE -eq 0) { docker compose build stt }
+if ($LASTEXITCODE -eq 0) { docker compose up -d }
 if ($LASTEXITCODE -ne 0) { Stop-With 'It did not start. Take a photo of this window and send it to Claude. No key is shown in it.' }
 Write-Host 'Checking itself...'
 for ($i = 0; $i -lt 60; $i++) { Start-Sleep 5; $line = docker compose logs bot 2>&1 | Select-String ' check ' | Select-Object -Last 1; if ($line) { break } }

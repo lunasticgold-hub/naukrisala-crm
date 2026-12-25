@@ -33,3 +33,18 @@ jobs:
         run: powershell -NoProfile -ExecutionPolicy Bypass -File start-on-windows.ps1 -DryRun
       - shell: bash
         run: grep -qE '^NOTE_TAKER_KEY=nsnt_0{64}$' .env && grep -q '^CRM_KEY=sb_publishable_' .env && ! grep -q $'\r' .env && echo "settings file is right"
+  # An 8 GB laptop: Docker Desktop gets half of the memory (3.7 GB) and 2 GB of swap. Build, start and check inside that.
+  small-laptop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run -d --name laptop --privileged --memory=3700m --memory-swap=5700m --cpus=4 -v "$PWD/note-taker-server:/w" -w /w -e DOCKER_TLS_CERTDIR= docker:28-dind && sleep 15
+      - run: printf 'CRM_URL=http://127.0.0.1:9\nCRM_KEY=none\nNOTE_TAKER_KEY=none\n' > note-taker-server/.env
+      - run: docker exec laptop sh -c 'docker compose build bot && docker compose build stt && docker compose up -d'
+      - name: Self-check
+        run: |
+          for i in $(seq 60); do sleep 5; docker exec laptop docker compose logs bot 2>&1 | grep -q ' check ' && break; done
+          docker exec laptop docker compose logs bot | tail -5; docker exec laptop docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+          echo "highest use:"; docker exec laptop cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.swap.peak || true
+          docker exec laptop docker compose logs bot | grep ' check ' | tail -1 | grep -q '"ok":true'

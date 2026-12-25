@@ -4,7 +4,7 @@ The bot hands over a piece of speech and gets a ticket back at once, so it can l
 The speech waits in memory, is turned into text in order, and is dropped. No code here writes a file,
 and nothing that was said is ever logged.
 """
-import io, json, os, re, threading, time, wave
+import ctypes, io, json, os, re, threading, time, wave
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -56,6 +56,12 @@ def listen(a: np.ndarray) -> dict:
     return {'text': ' '.join(x for x in good if x), 'language': info.language, 'unclear': len(good) < len(segs)}
 
 
+def tidy():
+    """Gives unused memory back. Loading the model leaves about 1 GB behind otherwise, which an 8 GB laptop needs."""
+    try: ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except OSError: pass
+
+
 def work():
     global working
     while True:
@@ -69,7 +75,7 @@ def work():
             waiting.pop(k, None)
             if working == k: texts[k] = r  # not thrown away meanwhile
             stats['pieces'] += 1; stats['sound_s'] = round(stats['sound_s'] + len(a) / 16000, 1); stats['work_s'] = round(stats['work_s'] + time.time() - t, 1); stats['unclear'] += r['unclear']
-        del a
+        del a; tidy()
 
 
 class H(BaseHTTPRequestHandler):
@@ -111,5 +117,5 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     list(model.transcribe(np.zeros(16000, np.float32), language='en')[0])  # proves the model works before saying "ready"
-    threading.Thread(target=work, daemon=True).start()
+    tidy(); threading.Thread(target=work, daemon=True).start()
     ThreadingHTTPServer((os.environ.get('STT_HOST', '0.0.0.0'), int(os.environ.get('STT_PORT', '9000'))), H).serve_forever()

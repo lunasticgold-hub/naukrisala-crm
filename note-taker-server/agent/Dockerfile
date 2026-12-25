@@ -10,7 +10,7 @@ COPY open-join.patch /tmp/
 RUN git apply --check /tmp/open-join.patch && git apply /tmp/open-join.patch
 RUN pnpm install --frozen-lockfile --filter "@vexa/bot..." --filter "@vexa/capture-codec" --filter "@vexa/gmeet-capture" --filter "@vexa/mixed-capture-core" --filter "@vexa/record-chunker" --filter "@vexa/jitsi-capture" --filter "@vexa/teams-capture" --filter "@vexa/zoom-capture" \
  && for p in capture-codec gmeet-capture mixed-capture-core record-chunker jitsi-capture teams-capture zoom-capture; do pnpm --filter "@vexa/$p" run build || exit 1; done \
- && pnpm --filter "@vexa/bot..." run build && cp core/meetings/services/bot/dist/browser-utils.global.js /app/ && rm -rf .git
+ && pnpm --workspace-concurrency=1 --filter "@vexa/bot..." run build && cp core/meetings/services/bot/dist/browser-utils.global.js /app/ && rm -rf .git
 
 FROM mcr.microsoft.com/playwright:v1.56.0-noble
 RUN apt-get update && apt-get install -y --no-install-recommends xvfb && rm -rf /var/lib/apt/lists/*
