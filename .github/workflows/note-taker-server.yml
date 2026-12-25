@@ -39,7 +39,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: docker run -d --name laptop --privileged --memory=3700m --memory-swap=5700m --cpus=4 -v "$PWD/note-taker-server:/w" -w /w -e DOCKER_TLS_CERTDIR= docker:28-dind && sleep 15
+      - run: docker run -d --name laptop --privileged --memory=3700m --memory-swap=5700m --cpus=4 -v "$PWD/note-taker-server:/w" -w /w -e DOCKER_TLS_CERTDIR= docker:28-dind && for i in $(seq 40); do sleep 3; docker exec laptop docker info >/dev/null 2>&1 && break; done; docker exec laptop docker info | grep -i memory
       - run: printf 'CRM_URL=http://127.0.0.1:9\nCRM_KEY=none\nNOTE_TAKER_KEY=none\n' > note-taker-server/.env
       - run: docker exec laptop sh -c 'docker compose build bot && docker compose build stt && docker compose up -d'
       - name: Self-check
