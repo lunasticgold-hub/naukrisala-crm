@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker run -d --name laptop --privileged --memory=3700m --memory-swap=5700m --cpus=4 -v "$PWD/note-taker-server:/w" -w /w -e DOCKER_TLS_CERTDIR= docker:28-dind && for i in $(seq 40); do sleep 3; docker exec laptop docker info >/dev/null 2>&1 && break; done; docker exec laptop docker info | grep -i memory
       - run: printf 'CRM_URL=http://127.0.0.1:9\nCRM_KEY=none\nNOTE_TAKER_KEY=none\n' > note-taker-server/.env
-      - run: docker exec laptop sh -c 'docker compose build bot && docker compose build stt && docker compose up -d'
+      - run: docker exec -e STT_WHEN=after laptop sh -c 'docker compose build bot && docker compose build stt && docker compose up -d'
       - name: Self-check
         run: |
           for i in $(seq 60); do sleep 5; docker exec laptop docker compose logs bot 2>&1 | grep -q ' check ' && break; done

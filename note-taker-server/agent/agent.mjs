@@ -76,7 +76,7 @@ async function join(o) {
   const e = { ...process.env, VEXA_BOT_CONFIG: JSON.stringify(config), VEXA_CAPTURE_SIGNAL: '0', BOT_SPEAKER_MIN_AUDIO_SEC: '3600', BOT_SPEAKER_MAX_BUFFER_SEC: '24', BOT_SPEAKER_SUBMIT_INTERVAL_SEC: '2', BOT_SPEAKER_CONFIRM_THRESHOLD: '1', BOT_SPEAKER_IDLE_TIMEOUT_SEC: '4', BOT_MAX_ACTIVE_MS: String(4 * 3600e3) }
   for (const k of ['NOTE_TAKER_KEY', 'CRM_KEY', 'CRM_URL']) delete e[k]
   c.child = spawn(env('BOT_START', '/app/bot.sh'), { env: e, stdio: ['ignore', process.env.BOT_LOG ? 'inherit' : 'ignore', process.env.BOT_LOG ? 'inherit' : 'ignore'], detached: true })
-  c.child.on('exit', () => { kill(c, 'SIGKILL'); c.gone = true; c.why ??= 'crashed'; say('bot closed:', c.why); wipe() })
+  c.child.on('exit', () => { kill(c, 'SIGKILL'); c.gone = true; c.why ??= 'crashed'; say('bot closed:', c.why); wipe(); void begin(c) })
   c.child.on('error', () => { c.gone = true; c.why = 'crashed' })
 }
 const kill = (c, s) => { try { process.kill(-c.child.pid, s) } catch { /* already gone */ } }
@@ -88,6 +88,8 @@ async function leave(discard) {
   await redis.publish(`bot_commands:meeting:${c.id}`, JSON.stringify({ action: 'leave' })).catch(() => {})
   setTimeout(() => { if (!c.gone) kill(c, 'SIGTERM') }, 5000); setTimeout(() => { if (!c.gone) kill(c, 'SIGKILL') }, 8000)
 }
+/** The bot and its browser are gone: the speech service may load its model now (it matters only in "after" mode). */
+async function begin(c) { for (let i = 0; i < 60 && cur === c && !c.begun; i++) { c.begun = await post('/go', {}).then(() => true).catch(() => false); if (!c.begun) await sleep(2000) } }
 /** Collects finished text from the speech service. */
 async function collect(c) {
   const r = await post('/texts', { have: c.have ?? [] }).catch(() => null); if (!r) return
@@ -99,6 +101,8 @@ async function collect(c) {
     c.tickets.delete(k); c.have.push(k)
   }
   c.waiting = r.waiting
+  // The speech service was restarted and its memory with it: say so instead of waiting for words that cannot come.
+  if (c.gone && !r.waiting && c.tickets.size) { if (Date.now() - (c.short ??= Date.now()) > 60_000) { say('pieces lost:', c.tickets.size); c.lost += c.tickets.size; c.tickets.clear(); c.why = 'crashed' } } else c.short = undefined
 }
 
 /** Once a day and at the start: does the whole chain still work? A failure shows in the CRM the same day. */

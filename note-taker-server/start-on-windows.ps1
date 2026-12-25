@@ -10,10 +10,12 @@ $gb = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory /
 Write-Host "This computer has $gb GB of usable memory."
 if ($gb -lt 7) { Stop-With 'The note taker needs a computer with at least 8 GB of memory.' }
 if ($gb -lt 12) {
-  Write-Host 'That is enough, but only just. Before a meeting:' -ForegroundColor Yellow
-  Write-Host '  - close Chrome, WhatsApp and every other program on this laptop' -ForegroundColor Yellow
-  Write-Host '  - join the Google Meet yourself from your PHONE, not from this laptop' -ForegroundColor Yellow
-}
+  # The big speech model is not loaded during the call. What people say waits in memory and is written down after the call.
+  $env:STT_WHEN = 'after'
+  Write-Host 'Small-laptop mode: the text is written after the meeting, not during it.' -ForegroundColor Yellow
+  Write-Host 'You can join the Google Meet from this laptop. Keep only that tab open and close other programs.' -ForegroundColor Yellow
+  Write-Host 'After the meeting, leave the laptop on until the notes are in the CRM.' -ForegroundColor Yellow
+} else { $env:STT_WHEN = 'live' }
 $env:COMPOSE_PARALLEL_LIMIT = '1' # build one part after the other: slower, but it fits in 8 GB
 
 if (-not $DryRun) {
@@ -24,7 +26,13 @@ if (-not $DryRun) {
 
 $file = Join-Path $PSScriptRoot '.env'
 if (-not (Test-Path $file)) {
-  if ($DryRun) { $key = 'nsnt_' + ('0' * 64) } else {
+  # An update in a new folder: the key is still in the note taker that is already on this laptop.
+  $key = ''
+  if (-not $DryRun) {
+    $ErrorActionPreference = 'Continue'; $old = docker inspect note-taker-server-bot-1 --format '{{range .Config.Env}}{{println .}}{{end}}' 2>$null; $ErrorActionPreference = 'Stop'
+    foreach ($l in $old) { if ($l -match '^NOTE_TAKER_KEY=(nsnt_[0-9a-f]{64})$') { $key = $Matches[1]; Write-Host 'Using the server key that is already on this laptop.' } }
+  }
+  if ($DryRun) { $key = 'nsnt_' + ('0' * 64) } elseif (-not $key) {
     Write-Host ''; Write-Host 'Paste the server key from the CRM (Settings, Note taker, Make server key).'
     Write-Host 'It stays on this laptop. It does not show while you paste. Never send it to anyone.'
     $s = Read-Host 'Server key' -AsSecureString

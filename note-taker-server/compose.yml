@@ -26,7 +26,9 @@ services:
   stt:
     <<: *locked
     build: { context: ., dockerfile: stt/Dockerfile }
-    environment: { STT_THREADS: "${STT_THREADS:-2}" }
+    environment:
+      STT_THREADS: "${STT_THREADS:-0}" # 0 = half of the cores
+      STT_WHEN: "${STT_WHEN:-live}" # "after": the model is loaded only when the meeting is over
     tmpfs: ["/tmp:size=16m"]
     mem_limit: 4g
     memswap_limit: 4g

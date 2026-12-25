@@ -36,5 +36,14 @@ On a Windows laptop (for a test only): install Docker Desktop, then open `START-
 ## New Vexa version
 Change `VEXA_COMMIT` and `VEXA_VERSION` in `agent/Dockerfile`. The build stops if `open-join.patch` does not fit. Read the new version for anything that saves sound (`grep -rn "captureSignal\|recordingEnabled\|/tmp"`), test one meeting, run `./prove-no-sound.sh`.
 
-## Speed
-On 2 cores each piece of speech (up to 24 seconds) takes 10–16 seconds to write down. Short back-and-forth talk is slower than real time, so the text can finish some minutes after the call. `STT_THREADS` uses more cores.
+## Speed and memory
+| `STT_WHEN` | During the call | Text ready |
+|---|---|---|
+| `live` (12 GB or more) | model loaded, about 1.5 GB | a little after it is said |
+| `after` (chosen by itself on an 8 GB laptop) | speech waits in memory: about 115 MB for each hour of speech, up to 4 hours | after the call |
+
+In both modes the same large model is used, and it needs up to 2.4 GB for a moment while it loads. In `after` mode that happens only when the bot's browser is closed. If the computer is switched off or sleeps before the text is ready, the waiting speech is lost, because it is never saved to disk; the CRM then says so.
+On 2 cores each piece of speech (up to 24 seconds) takes 10–16 seconds to write down. `STT_THREADS` sets the cores (0 = half of them).
+
+## Hindi and English
+The language is found out again for every piece of speech. `stt/glossary.py` holds NaukriSala's own words and names; the words in CRM → Settings → Note taker are added to them.
